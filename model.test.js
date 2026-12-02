@@ -16,6 +16,7 @@ const sample = {
       files: [{ rel: 'config/b.toml', path: 'C:/r/overrides/config/b.toml', left: 'C:/r/base/overrides/config/b.toml', change: 'modifie' }], devDir: null, ids: ['mod_b'], page: 'https://example.com',
     },
     { name: 'D', projectID: 4, patchName: '4-d', fileName: 'd.jar', folder: 'resourcepacks', enabled: false, side: 'client', sideWhy: 'dans resourcepacks/', status: '', patch: null, files: [], devDir: 'C:/r/dev/4-d', ids: [] },
+    { name: 'E', projectID: -5, patchName: '-5-e', fileName: 'e.jar', folder: 'mods', enabled: true, side: 'both', sideWhy: 'x', status: '', patch: null, files: [], devDir: null, ids: ['mod_e'], source: 'local', compat: 'demande Minecraft ~1.22' },
   ],
   removed: [{ name: 'C', projectID: 3 }],
   other: [{ rel: 'kubejs/server_scripts/test.js', path: 'C:/r/overrides/kubejs/server_scripts/test.js', left: null, change: 'ajoute' }],
@@ -58,6 +59,13 @@ assert.deepStrictEqual(model.formatFileLabel('kubejs/assets/kubejs/textures/bloc
 });
 
 assert.strictEqual(model.filterMods(sample.mods, { query: 'mod_a' }).length, 1);
+const e = model.modsNodes(sample, { grouped: false }).find((n) => n.label === 'E');
+assert.strictEqual(e.icon, 'warning');
+assert.strictEqual(e.image, undefined, "l'alerte passe avant l'icone du mod");
+const plain = { ...e.mod, compat: '', icon: 'C:/x.png' };
+assert.strictEqual(model.modsNodes({ ...sample, mods: [plain] }, { grouped: false })[0].image, 'C:/x.png', 'icone du mod a la place du paquet generique');
+assert.strictEqual(model.modsNodes({ ...sample, mods: [{ ...plain, enabled: false }] }, { grouped: false })[0].image, undefined, 'desactive : icone barree');
+assert.ok(e.tooltip.includes('~1.22') && e.tooltip.includes('jar local') && e.description.startsWith('⚠'));
 assert.strictEqual(model.filterMods(sample.mods, { filter: 'disabled' }).length, 1);
 assert.strictEqual(model.filterMods(sample.mods, { filter: 'manual' }).length, 1);
 assert.strictEqual(model.filterMods(sample.mods, { filter: 'dev' }).length, 1);

@@ -50,7 +50,7 @@ function parseModsJsonPatch(text) {
       while (s >= 0 && !/^.\s+\{\s*$/.test(body[s])) s--;
       if (s < 0) return;
       for (let j = s + 1; j < body.length && !/^.\s*\},?\s*$/.test(body[j]); j++) {
-        const m = body[j].match(/"projectID"\s*:\s*(\d+)/);
+        const m = body[j].match(/"projectID"\s*:\s*(-?\d+)/);
         if (m) { h.ids.add(Number(m[1])); break; }
       }
     });

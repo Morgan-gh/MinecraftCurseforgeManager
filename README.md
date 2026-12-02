@@ -1,4 +1,4 @@
-# Minecraft CurseForge Manager
+# MinecraftModManager
 
 Extension VS Code pour gérer un modpack CurseForge rangé dans un repo git :
 

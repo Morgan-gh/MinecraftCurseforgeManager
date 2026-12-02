@@ -133,9 +133,19 @@ function filterMods(mods, { query = '', filter = 'all', folder = 'all', sort = '
   return list;
 }
 
+// D'ou vient le mod : CurseForge (#id), Modrinth, ou un jar pose a la main (ids negatifs, voir Get-LocalId)
+function sourceText(m) {
+  if (m.source === 'modrinth') return 'Modrinth';
+  if (m.source === 'local') return 'jar local';
+  return `#${m.projectID}`;
+}
+
 function modNode(m, extra = {}) {
   const side = SIDES[m.side] || SIDES.both;
   const parts = [side.short];
+  if (m.compat) parts.unshift('⚠ incompatible ?');
+  if (m.source === 'modrinth') parts.push('Modrinth');
+  if (m.source === 'local') parts.push('local');
   if (isManualSide(m)) parts.push('manuel');
   if (!m.enabled) parts.push('désactivé');
   if (m.patch) parts.push('patch');
@@ -143,15 +153,17 @@ function modNode(m, extra = {}) {
   if (m.folder && m.folder !== 'mods') parts.push(m.folder);
 
   const tooltipLines = [
-    `${m.name} (#${m.projectID})`,
+    `${m.name} (${sourceText(m)})`,
     `Fichier : ${m.fileName}`,
     `Dossier : ${m.folder || 'mods'} · ${m.enabled ? 'actif' : 'désactivé'}`,
     `Côté : ${side.label} — ${m.sideWhy}`,
   ];
   if (m.ids && m.ids.length) tooltipLines.push(`Mod IDs : ${m.ids.join(', ')}`);
   if (m.status) tooltipLines.push(`Statut : ${statusText(m.status)}`);
+  if (m.compat) tooltipLines.push(`⚠ Probablement incompatible : ${m.compat}`);
+  if (m.source === 'local') tooltipLines.push('Ni sur CurseForge ni sur Modrinth : les autres PC doivent copier le jar à la main (ou mettre un lien dans "url" de mods.json).');
 
-  return {
+  const node = {
     label: m.name,
     description: extra.description !== undefined ? extra.description : parts.join(' · '),
     tooltip: tooltipLines.join('\n'),
@@ -160,7 +172,11 @@ function modNode(m, extra = {}) {
     contextValue: modContextValue(m),
     mod: m,
     ...extra,
+    ...(m.compat ? { icon: 'warning', color: 'list.warningForeground' } : {}), // visible dans toutes les vues
   };
+  // Icone du mod (comme CurseForge) a la place de l'icone generique ; les icones d'etat (modifie, desactive, alerte) restent
+  if (m.icon && node.icon === 'package') node.image = m.icon;
+  return node;
 }
 
 function fileNode(f) {

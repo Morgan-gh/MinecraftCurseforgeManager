@@ -60,10 +60,17 @@ function pushLogs(text) {
   }
 }
 
+// Icones des mods (.mp/icons/) : la webview ne lit un fichier local que par une URI webview
+function dashboardIndex() {
+  if (!index || !dashboardPanel) return index;
+  const web = dashboardPanel.webview;
+  return { ...index, mods: index.mods.map((m) => (m.icon ? { ...m, iconUri: web.asWebviewUri(vscode.Uri.file(m.icon)).toString() } : m)) };
+}
+
 function buildDashboardPayload() {
   return {
     type: 'state',
-    index,
+    index: dashboardIndex(),
     stats: index ? model.computeStats(index) : null,
     currentId: current ? current.projectID : null,
     selectedId: selectedModId,
@@ -155,6 +162,40 @@ function load() {
   updateViewChrome();
   providers.forEach((p) => p.changed.fire());
   syncDashboard();
+  watchProfileMods();
+}
+
+// Jar pose a la main dans mods/ du profil : mp add l'ajoute a mods.json et dit s'il est compatible
+let modsWatcher = null;
+let modsDir = null;
+let addTimer = null;
+let adding = false;
+let addAgain = false;
+function watchProfileMods() {
+  const dir = index && index.pack && index.pack.profile ? path.join(index.pack.profile, 'mods') : null;
+  if (dir === modsDir) return;
+  if (modsWatcher) modsWatcher.dispose();
+  modsDir = dir;
+  modsWatcher = null;
+  if (!dir || !fs.existsSync(dir)) return;
+  modsWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), '*.jar'));
+  // 3 s : le temps que la copie finisse et que l'app CurseForge note le mod (sinon il serait pris pour un jar local)
+  modsWatcher.onDidCreate(() => { clearTimeout(addTimer); addTimer = setTimeout(addDroppedMods, 3000); });
+}
+async function addDroppedMods() {
+  if (adding) { addAgain = true; return; }
+  adding = true;
+  try {
+    const res = await runMpCapture('add', [], 'Nouveau jar dans mods/ : vérification…');
+    for (const line of String(res.stdout).split(/\r?\n/)) {
+      if (line.startsWith('! ')) vscode.window.showWarningMessage(line.slice(2));
+      else if (line.startsWith('+ ')) vscode.window.showInformationMessage(line.slice(2));
+    }
+    if (res.code) vscode.window.showErrorMessage(`mp add : ${extractMpError(res.stderr, res.stdout)}`);
+  } finally {
+    adding = false;
+    if (addAgain) { addAgain = false; addDroppedMods(); }
+  }
 }
 
 function extractMpError(errText, outText) {
@@ -219,7 +260,7 @@ function hasDirtyGit() {
   }
 }
 
-// Lance `mp <script> <args>` en arriere-plan, sortie dans Sortie > Modpack et dans la console du tableau de bord
+// Lance `mp <script> <args>` en arriere-plan, sortie dans Sortie > MinecraftModManager et dans la console du tableau de bord
 function runMp(script, args = [], title = `mp ${script}`) {
   const header = `> mp ${script} ${args.join(' ')}`.trim();
   out.appendLine(`\n${header}`);
@@ -343,7 +384,8 @@ class Tree {
     item.description = n.description;
     item.tooltip = n.tooltip;
     item.contextValue = n.contextValue;
-    if (n.icon) {
+    if (n.image) item.iconPath = vscode.Uri.file(n.image);
+    else if (n.icon) {
       item.iconPath = n.color
         ? new vscode.ThemeIcon(n.icon, new vscode.ThemeColor(n.color))
         : new vscode.ThemeIcon(n.icon);
@@ -541,12 +583,12 @@ function openDashboard(selectProjectId) {
 
   dashboardPanel = vscode.window.createWebviewPanel(
     'modpack.dashboard',
-    index ? `Modpack — ${index.pack.name}` : 'Tableau de bord Modpack',
+    index ? `MinecraftModManager — ${index.pack.name}` : 'MinecraftModManager',
     vscode.ViewColumn.One,
-    { enableScripts: true, retainContextWhenHidden: true }
+    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.file(path.join(repo, '.mp', 'icons'))] }
   );
 
-  dashboardPanel.webview.html = renderDashboardHtml(buildDashboardPayload());
+  dashboardPanel.webview.html = renderDashboardHtml(buildDashboardPayload(), dashboardPanel.webview.cspSource);
   dashboardPanel.onDidDispose(() => { dashboardPanel = null; });
   dashboardPanel.webview.onDidReceiveMessage(async (msg) => {
     if (!msg || typeof msg !== 'object') return;
@@ -831,7 +873,7 @@ const commands = {
       { label: '$(file-media) Explorer / copier des assets (mp asset)', id: 'modpack.asset' },
       { label: '$(debug-restart) Réappliquer nos modifs dans le profil', id: 'modpack.reapply' },
       { label: '$(arrow-swap) Changer le côté (client / serveur)…', id: 'modpack.setSide' },
-      ...(m.page ? [{ label: '$(link-external) Page CurseForge', id: 'modpack.openPage' }] : []),
+      ...(m.page ? [{ label: m.source === 'modrinth' ? '$(link-external) Page Modrinth' : '$(link-external) Page CurseForge', id: 'modpack.openPage' }] : []),
     ];
     const a = await vscode.window.showQuickPick(acts, { placeHolder: m.name });
     if (a) vscode.commands.executeCommand(a.id, { mod: m });
@@ -930,7 +972,7 @@ function activate(context) {
   vscode.commands.executeCommand('setContext', 'modpack.found', !!found);
   if (!found) return;
   ({ repo, folder } = found);
-  out = vscode.window.createOutputChannel('Modpack');
+  out = vscode.window.createOutputChannel('MinecraftModManager');
 
   statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
   statusBar.show();
@@ -973,7 +1015,7 @@ function activate(context) {
   const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.join(repo, '.mp')), 'index.json'));
   w.onDidChange(load);
   w.onDidCreate(load);
-  context.subscriptions.push(w, out, statusBar);
+  context.subscriptions.push(w, out, statusBar, { dispose: () => modsWatcher && modsWatcher.dispose() });
 
   load();
   if (!index) refresh();

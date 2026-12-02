@@ -2,7 +2,7 @@
 // Aucune dependance externe ; utilise uniquement les variables CSS natives de VS Code.
 const crypto = require('crypto');
 
-function renderDashboardHtml(initialPayload) {
+function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
   const nonce = crypto.randomBytes(16).toString('hex');
   // Echappe '<' pour empecher toute fermeture prematuree de <script> dans le JSON embarque
   const safeJson = JSON.stringify(initialPayload).replace(/</g, '\\u003c');
@@ -11,7 +11,7 @@ function renderDashboardHtml(initialPayload) {
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tableau de bord Modpack</title>
   <style>
@@ -288,6 +288,8 @@ function renderDashboardHtml(initialPayload) {
     .mod-row-badges { display: flex; gap: 4px; flex-shrink: 0; align-items: center; }
 
     /* Inspector */
+    .mod-icon { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; flex: none; vertical-align: middle; }
+    .mod-icon.big { width: 40px; height: 40px; margin-right: 8px; }
     .inspector {
       flex: 1;
       overflow-y: auto;
@@ -723,6 +725,8 @@ function renderDashboardHtml(initialPayload) {
           if (m.patch) badges.push('<span class="pill info">patch</span>');
           else if (m.files && m.files.length) badges.push(\`<span class="pill">\${m.files.length} fic.</span>\`);
           if (m.devDir) badges.push('<span class="pill ok">dev/</span>');
+          if (m.compat) badges.unshift(\`<span class="pill warn" title="\${esc(m.compat)}">⚠ incompatible ?</span>\`);
+          if (m.source === 'local') badges.push('<span class="pill muted" title="Ni sur CurseForge ni sur Modrinth">local</span>');
 
           const side = SIDE_INFO[m.side] || SIDE_INFO.both;
           const sideCls = m.side === 'client' ? 'ok' : m.side === 'server' ? 'info' : 'muted';
@@ -734,6 +738,7 @@ function renderDashboardHtml(initialPayload) {
               <div class="mod-row-left">
                 <div class="mod-row-name">
                   \${m.projectID === state.currentId ? '<span title="Espace dev/ ouvert">★</span>' : ''}
+                  \${m.iconUri ? \`<img class="mod-icon" src="\${esc(m.iconUri)}" alt="" />\` : ''}
                   <span>\${esc(m.name)}</span>
                   \${m.enabled ? '' : '<span class="pill warn">désactivé</span>'}
                 </div>
@@ -937,20 +942,22 @@ function renderDashboardHtml(initialPayload) {
         el.innerHTML = \`
           <div class="insp-head">
             <div>
-              <h2 class="insp-title">\${esc(m.name)}</h2>
+              <h2 class="insp-title">\${m.iconUri ? \`<img class="mod-icon big" src="\${esc(m.iconUri)}" alt="" />\` : ''}\${esc(m.name)}</h2>
               <div class="actions-bar">
                 <span class="pill \${m.enabled ? 'ok' : 'warn'}">\${m.enabled ? 'Actif' : 'Désactivé'}</span>
                 <span class="pill">\${esc(m.folder || 'mods')}</span>
-                <span class="pill muted">#\${esc(m.projectID)}</span>
+                <span class="pill muted">\${m.source === 'modrinth' ? 'Modrinth' : m.source === 'local' ? 'jar local' : '#' + esc(m.projectID)}</span>
                 \${m.status ? \`<span class="pill info">\${esc(m.status)}</span>\` : ''}
               </div>
             </div>
             <div class="actions-bar">
               \${m.enabled && m.folder === 'mods' ? \`<button class="ghost small" data-mod-action="launchMods" data-id="\${m.projectID}" \${busyAttr} title="Minecraft avec seulement ce mod et ses dépendances">▶ Lancer seul</button>\` : ''}
-              \${m.page ? \`<button class="ghost small" data-mod-action="openPage" data-id="\${m.projectID}">CurseForge ↗</button>\` : ''}
+              \${m.page ? \`<button class="ghost small" data-mod-action="openPage" data-id="\${m.projectID}">\${m.source === 'modrinth' ? 'Modrinth' : 'CurseForge'} ↗</button>\` : ''}
             </div>
           </div>
 
+          \${m.compat ? \`<div class="pill warn" style="display:block;margin:8px 0;white-space:normal">⚠ Probablement incompatible avec le pack : \${esc(m.compat)}</div>\` : ''}
+          \${m.source === 'local' ? '<div class="pill muted" style="display:block;margin:8px 0;white-space:normal">Ni sur CurseForge ni sur Modrinth : les autres PC doivent copier le jar à la main (ou mettre un lien dans « url » de mods.json).</div>' : ''}
           \${modifsSection}
           \${renderHistory(m)}
           \${renderAssetExplorer(m)}
