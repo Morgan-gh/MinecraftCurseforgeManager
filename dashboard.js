@@ -1,4 +1,4 @@
-// Genere le HTML/CSS/JS du Tableau de bord Modpack (Webview VS Code).
+// Genere le HTML/CSS/JS de CurseForge Mod Manager (Webview VS Code).
 // Aucune dependance externe ; utilise uniquement les variables CSS natives de VS Code.
 const crypto = require('crypto');
 
@@ -47,7 +47,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tableau de bord Modpack</title>
+  <title>CurseForge Mod Manager</title>
   <style>
     :root {
       --bg: var(--vscode-editor-background);

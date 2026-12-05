@@ -267,7 +267,7 @@ function hasDirtyGit() {
   }
 }
 
-// Lance `mp <script> <args>` en arriere-plan, sortie dans Sortie > MinecraftModManager et dans la console du tableau de bord
+// Lance `mp <script> <args>` en arriere-plan, sortie dans Sortie > CurseForge Mod Manager et dans la console du tableau de bord
 function runMp(script, args = [], title = `mp ${script}`) {
   const header = `> mp ${script} ${args.join(' ')}`.trim();
   out.appendLine(`\n${header}`);
@@ -593,7 +593,7 @@ function openDashboard(selectProjectId) {
 
   dashboardPanel = vscode.window.createWebviewPanel(
     'modpack.dashboard',
-    index ? `MinecraftModManager — ${index.pack.name}` : 'MinecraftModManager',
+    index ? `CurseForge Mod Manager — ${index.pack.name}` : 'CurseForge Mod Manager',
     vscode.ViewColumn.One,
     { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.file(path.join(repo, '.mp', 'icons'))] }
   );
@@ -994,7 +994,7 @@ function activate(context) {
   vscode.commands.executeCommand('setContext', 'modpack.found', !!found);
   if (!found) return;
   ({ repo, folder } = found);
-  out = vscode.window.createOutputChannel('MinecraftModManager');
+  out = vscode.window.createOutputChannel('CurseForge Mod Manager');
 
   statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
   statusBar.show();

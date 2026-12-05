@@ -1,17 +1,42 @@
 {
-  "name": "modpack-arcane",
-  "displayName": "MinecraftModManager",
+  "name": "curseforge-mod-manager",
+  "displayName": "CurseForge Mod Manager",
   "icon": "media/icon.png",
-  "description": "Tableau de bord du modpack, mods modifiés, inspecteur de mods, et côtés client / serveur.",
-  "version": "0.5.1",
+  "description": "Gérez, inspectez et testez vos modpacks CurseForge directement dans VS Code.",
+  "version": "0.6.0",
   "publisher": "arcane-sorcerer",
   "license": "UNLICENSED",
+  "pricing": "Free",
+  "categories": ["Other"],
+  "keywords": ["curseforge", "minecraft", "mod", "mods", "modpack", "neoforge", "forge", "fabric"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Morgan-gh/MinecraftCurseforgeManager.git"
+  },
+  "homepage": "https://github.com/Morgan-gh/MinecraftCurseforgeManager#readme",
+  "bugs": {
+    "url": "https://github.com/Morgan-gh/MinecraftCurseforgeManager/issues"
+  },
+  "galleryBanner": {
+    "color": "#20242d",
+    "theme": "dark"
+  },
+  "files": [
+    "extension.js",
+    "dashboard.js",
+    "history.js",
+    "model.js",
+    "media/**/*",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "engines": { "vscode": "^1.80.0" },
+  "extensionKind": ["workspace"],
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "modpack", "title": "MinecraftModManager", "icon": "media/icon.svg" }]
+      "activitybar": [{ "id": "modpack", "title": "CurseForge Mod Manager", "icon": "media/icon.svg" }]
     },
     "views": {
       "modpack": [
@@ -22,37 +47,37 @@
       ]
     },
     "commands": [
-      { "command": "modpack.dashboard", "title": "Ouvrir le tableau de bord", "category": "MinecraftModManager", "icon": "$(dashboard)" },
-      { "command": "modpack.inspectMod", "title": "Voir la fiche du mod", "category": "MinecraftModManager", "icon": "$(open-preview)" },
-      { "command": "modpack.refresh", "title": "Relire le modpack (mp index)", "category": "MinecraftModManager", "icon": "$(refresh)" },
-      { "command": "modpack.sync", "title": "Synchroniser avec GitHub (mp sync)", "category": "MinecraftModManager", "icon": "$(sync)" },
-      { "command": "modpack.syncNoGit", "title": "Appliquer au profil sans Git (mp sync -NoGit)", "category": "MinecraftModManager", "icon": "$(desktop-download)" },
-      { "command": "modpack.export", "title": "Exporter depuis CurseForge (mp export)", "category": "MinecraftModManager", "icon": "$(cloud-upload)" },
-      { "command": "modpack.import", "title": "Importer un modpack de CurseForge (mp import)", "category": "MinecraftModManager", "icon": "$(cloud-download)" },
-      { "command": "modpack.setBase", "title": "Changer la référence du modpack (mp base)", "category": "MinecraftModManager", "icon": "$(git-compare)" },
-      { "command": "modpack.test", "title": "Tester le modpack (mp test)", "category": "MinecraftModManager", "icon": "$(beaker)" },
-      { "command": "modpack.launch", "title": "Lancer Minecraft avec le modpack (mp launch)", "category": "MinecraftModManager", "icon": "$(rocket)" },
-      { "command": "modpack.launchMods", "title": "Lancer Minecraft avec les mods sélectionnés", "category": "MinecraftModManager", "icon": "$(play-circle)" },
-      { "command": "modpack.pack", "title": "Fabriquer le zip CurseForge (mp pack)", "category": "MinecraftModManager", "icon": "$(archive)" },
-      { "command": "modpack.reapplyAll", "title": "Réappliquer toutes nos modifs (mp reapply -All)", "category": "MinecraftModManager", "icon": "$(debug-restart)" },
-      { "command": "modpack.showOutput", "title": "Afficher les logs (Sortie > MinecraftModManager)", "category": "MinecraftModManager", "icon": "$(output)" },
-      { "command": "modpack.findMod", "title": "Chercher un mod", "category": "MinecraftModManager", "icon": "$(search)" },
-      { "command": "modpack.filterMods", "title": "Filtrer la liste", "category": "MinecraftModManager", "icon": "$(filter)" },
-      { "command": "modpack.clearFilter", "title": "Effacer le filtre", "category": "MinecraftModManager", "icon": "$(clear-all)" },
-      { "command": "modpack.toggleGroupMods", "title": "Grouper par type / Liste plate", "category": "MinecraftModManager", "icon": "$(list-tree)" },
-      { "command": "modpack.focus", "title": "Travailler sur ce mod (dev/)", "category": "MinecraftModManager", "icon": "$(code)" },
-      { "command": "modpack.devBuild", "title": "Compiler et appliquer le patch (mp dev-build)", "category": "MinecraftModManager", "icon": "$(play)" },
-      { "command": "modpack.reapply", "title": "Réappliquer nos modifs dans le profil", "category": "MinecraftModManager", "icon": "$(debug-restart)" },
-      { "command": "modpack.asset", "title": "Explorer / copier des assets (mp asset)", "category": "MinecraftModManager", "icon": "$(file-media)" },
-      { "command": "modpack.setSide", "title": "Changer le côté (client / serveur)…", "category": "MinecraftModManager", "icon": "$(arrow-swap)" },
-      { "command": "modpack.openPage", "title": "Page CurseForge", "category": "MinecraftModManager", "icon": "$(link-external)" },
-      { "command": "modpack.openFile", "title": "Comparer avec l'original", "category": "MinecraftModManager", "icon": "$(diff)" },
-      { "command": "modpack.openFileDirect", "title": "Ouvrir le fichier", "category": "MinecraftModManager", "icon": "$(go-to-file)" },
-      { "command": "modpack.revealFile", "title": "Révéler dans l'explorateur", "category": "MinecraftModManager", "icon": "$(folder-opened)" },
-      { "command": "modpack.deleteFile", "title": "Supprimer ce fichier du repo…", "category": "MinecraftModManager", "icon": "$(trash)" },
-      { "command": "modpack.openPatch", "title": "Ouvrir NOTES.md / patch", "category": "MinecraftModManager", "icon": "$(file-code)" },
-      { "command": "modpack.openProfile", "title": "Ouvrir le profil CurseForge", "category": "MinecraftModManager", "icon": "$(folder)" },
-      { "command": "modpack.openRepo", "title": "Ouvrir le dossier du repo", "category": "MinecraftModManager", "icon": "$(folder-opened)" }
+      { "command": "modpack.dashboard", "title": "Ouvrir le tableau de bord", "category": "CurseForge Mod Manager", "icon": "$(dashboard)" },
+      { "command": "modpack.inspectMod", "title": "Voir la fiche du mod", "category": "CurseForge Mod Manager", "icon": "$(open-preview)" },
+      { "command": "modpack.refresh", "title": "Relire le modpack (mp index)", "category": "CurseForge Mod Manager", "icon": "$(refresh)" },
+      { "command": "modpack.sync", "title": "Synchroniser avec GitHub (mp sync)", "category": "CurseForge Mod Manager", "icon": "$(sync)" },
+      { "command": "modpack.syncNoGit", "title": "Appliquer au profil sans Git (mp sync -NoGit)", "category": "CurseForge Mod Manager", "icon": "$(desktop-download)" },
+      { "command": "modpack.export", "title": "Exporter depuis CurseForge (mp export)", "category": "CurseForge Mod Manager", "icon": "$(cloud-upload)" },
+      { "command": "modpack.import", "title": "Importer un modpack de CurseForge (mp import)", "category": "CurseForge Mod Manager", "icon": "$(cloud-download)" },
+      { "command": "modpack.setBase", "title": "Changer la référence du modpack (mp base)", "category": "CurseForge Mod Manager", "icon": "$(git-compare)" },
+      { "command": "modpack.test", "title": "Tester le modpack (mp test)", "category": "CurseForge Mod Manager", "icon": "$(beaker)" },
+      { "command": "modpack.launch", "title": "Lancer Minecraft avec le modpack (mp launch)", "category": "CurseForge Mod Manager", "icon": "$(rocket)" },
+      { "command": "modpack.launchMods", "title": "Lancer Minecraft avec les mods sélectionnés", "category": "CurseForge Mod Manager", "icon": "$(play-circle)" },
+      { "command": "modpack.pack", "title": "Fabriquer le zip CurseForge (mp pack)", "category": "CurseForge Mod Manager", "icon": "$(archive)" },
+      { "command": "modpack.reapplyAll", "title": "Réappliquer toutes nos modifs (mp reapply -All)", "category": "CurseForge Mod Manager", "icon": "$(debug-restart)" },
+      { "command": "modpack.showOutput", "title": "Afficher les logs (Sortie > CurseForge Mod Manager)", "category": "CurseForge Mod Manager", "icon": "$(output)" },
+      { "command": "modpack.findMod", "title": "Chercher un mod", "category": "CurseForge Mod Manager", "icon": "$(search)" },
+      { "command": "modpack.filterMods", "title": "Filtrer la liste", "category": "CurseForge Mod Manager", "icon": "$(filter)" },
+      { "command": "modpack.clearFilter", "title": "Effacer le filtre", "category": "CurseForge Mod Manager", "icon": "$(clear-all)" },
+      { "command": "modpack.toggleGroupMods", "title": "Grouper par type / Liste plate", "category": "CurseForge Mod Manager", "icon": "$(list-tree)" },
+      { "command": "modpack.focus", "title": "Travailler sur ce mod (dev/)", "category": "CurseForge Mod Manager", "icon": "$(code)" },
+      { "command": "modpack.devBuild", "title": "Compiler et appliquer le patch (mp dev-build)", "category": "CurseForge Mod Manager", "icon": "$(play)" },
+      { "command": "modpack.reapply", "title": "Réappliquer nos modifs dans le profil", "category": "CurseForge Mod Manager", "icon": "$(debug-restart)" },
+      { "command": "modpack.asset", "title": "Explorer / copier des assets (mp asset)", "category": "CurseForge Mod Manager", "icon": "$(file-media)" },
+      { "command": "modpack.setSide", "title": "Changer le côté (client / serveur)…", "category": "CurseForge Mod Manager", "icon": "$(arrow-swap)" },
+      { "command": "modpack.openPage", "title": "Page CurseForge", "category": "CurseForge Mod Manager", "icon": "$(link-external)" },
+      { "command": "modpack.openFile", "title": "Comparer avec l'original", "category": "CurseForge Mod Manager", "icon": "$(diff)" },
+      { "command": "modpack.openFileDirect", "title": "Ouvrir le fichier", "category": "CurseForge Mod Manager", "icon": "$(go-to-file)" },
+      { "command": "modpack.revealFile", "title": "Révéler dans l'explorateur", "category": "CurseForge Mod Manager", "icon": "$(folder-opened)" },
+      { "command": "modpack.deleteFile", "title": "Supprimer ce fichier du repo…", "category": "CurseForge Mod Manager", "icon": "$(trash)" },
+      { "command": "modpack.openPatch", "title": "Ouvrir NOTES.md / patch", "category": "CurseForge Mod Manager", "icon": "$(file-code)" },
+      { "command": "modpack.openProfile", "title": "Ouvrir le profil CurseForge", "category": "CurseForge Mod Manager", "icon": "$(folder)" },
+      { "command": "modpack.openRepo", "title": "Ouvrir le dossier du repo", "category": "CurseForge Mod Manager", "icon": "$(folder-opened)" }
     ],
     "menus": {
       "view/title": [

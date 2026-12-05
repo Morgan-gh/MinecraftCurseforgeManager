@@ -82,7 +82,7 @@ const html = renderDashboardHtml({
   lastRun: null,
   logs: ['> mp test', 'ok tout est bon'],
 });
-assert.ok(html.includes('Tableau de bord Modpack'));
+assert.ok(html.includes('CurseForge Mod Manager'));
 assert.ok(html.includes('folder-filter') && html.includes('sort-mode') && html.includes('console'));
 assert.ok(html.includes('data-cmd="setBase"'), 'pastille / menu pour changer la reference');
 const m = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/);

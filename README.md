@@ -1,24 +1,49 @@
-# MinecraftModManager
+# CurseForge Mod Manager
 
-Extension VS Code pour gérer un modpack CurseForge rangé dans un repo git :
+Gérez un modpack Minecraft CurseForge directement dans VS Code : inventaire des mods, modifications locales, côtés client/serveur, historique Git et lancements de test ciblés.
 
-- tableau de bord ;
-- mods modifiés et historique git de chaque mod ;
-- côtés client / serveur ;
-- lancement de Minecraft avec tout le pack, ou seulement quelques mods et leurs dépendances.
+> Cette extension est un outil communautaire indépendant. Elle n'est ni affiliée à CurseForge, ni approuvée par CurseForge ou Overwolf.
 
-Elle s'appuie sur les scripts `mp` du repo du modpack, dont elle est un sous-module (dossier `vscode/`).
+## Fonctionnalités
 
-## Installer
+- tableau de bord synthétique du modpack ;
+- liste filtrable et triable des mods, resource packs, shader packs et datapacks ;
+- inspection des fichiers modifiés et comparaison avec le pack de référence ;
+- gestion des côtés client, serveur ou commun ;
+- historique Git par mod ;
+- sélection multiple avec `Ctrl+clic` et sélection de plage avec `Maj+clic` ;
+- lancement de Minecraft avec uniquement les mods sélectionnés et leurs dépendances ;
+- accès aux commandes de synchronisation, export, test et packaging du projet.
 
-- **Avec le repo du modpack :** `.\mp vscode`.
-- **Sans le repo :** télécharge le `.vsix` de la dernière [release](../../releases/latest). Ensuite, dans VS Code : Extensions > `...` > *Install from VSIX*.
+## Prérequis
 
-## Publier une version
+L'extension accompagne un dépôt de modpack utilisant les scripts `mp` de [Minecraft-Serveur-Arcane-Sorcerer](https://github.com/Morgan-gh/Minecraft-Serveur-Arcane-Sorcerer). Le dossier ouvert doit contenir `mp.cmd`, `mods.json` et l'index `.mp/index.json` généré par `mp index`.
 
-Depuis le repo du modpack :
+## Utilisation
 
-1. Monte `version` dans `package.json`.
-2. Lance `.\mp vscode -Release`. La commande fabrique le `.vsix`, l'installe et crée la release GitHub `v<version>`.
+1. Ouvrez le dossier du modpack dans VS Code.
+2. Cliquez sur l'icône **CurseForge Mod Manager** dans la barre d'activité.
+3. Lancez **Relire le modpack** si l'index n'existe pas encore.
+4. Utilisez le tableau de bord ou les vues latérales pour inspecter et tester les mods.
 
-Tests : `node model.test.js`.
+Pour tester une série contiguë, cliquez sur le premier mod puis faites `Maj+clic` sur le dernier. `Ctrl+clic` ajoute ou retire un mod de la sélection.
+
+## Installation
+
+Recherchez **CurseForge Mod Manager** dans l'onglet Extensions de VS Code, ou ouvrez sa [page Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=arcane-sorcerer.curseforge-mod-manager).
+
+Installation locale depuis le dépôt du modpack :
+
+```powershell
+.\mp vscode
+```
+
+Ou téléchargez le fichier `.vsix` depuis la dernière [release GitHub](https://github.com/Morgan-gh/MinecraftCurseforgeManager/releases/latest), puis utilisez **Extensions → … → Install from VSIX** dans VS Code.
+
+## Développement
+
+```powershell
+node model.test.js
+```
+
+Les problèmes et propositions sont suivis dans les [issues GitHub](https://github.com/Morgan-gh/MinecraftCurseforgeManager/issues).
