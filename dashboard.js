@@ -2,6 +2,40 @@
 // Aucune dependance externe ; utilise uniquement les variables CSS natives de VS Code.
 const crypto = require('crypto');
 
+// Reproduit la selection multiple habituelle de VS Code sur la liste filtree/triee du tableau de bord.
+// Fonction pure, exportee pour pouvoir verifier les cas clic, Ctrl+clic et Maj+clic sans lancer VS Code.
+function applyModSelection(visibleIds, selectedIds, anchorId, targetId, { shiftKey = false, toggleKey = false } = {}) {
+  const visible = [...new Set(visibleIds || [])];
+  const visibleSet = new Set(visible);
+  if (!visibleSet.has(targetId)) {
+    const kept = (selectedIds || []).filter((id) => visibleSet.has(id));
+    return { selectedIds: kept, anchorId, primaryId: kept[kept.length - 1] ?? null };
+  }
+
+  const selected = new Set((selectedIds || []).filter((id) => visibleSet.has(id)));
+  let nextAnchor = anchorId;
+
+  if (shiftKey && visibleSet.has(anchorId)) {
+    const from = visible.indexOf(anchorId);
+    const to = visible.indexOf(targetId);
+    const range = visible.slice(Math.min(from, to), Math.max(from, to) + 1);
+    if (!toggleKey) selected.clear();
+    range.forEach((id) => selected.add(id));
+  } else if (toggleKey) {
+    if (selected.has(targetId) && selected.size > 1) selected.delete(targetId);
+    else selected.add(targetId);
+    nextAnchor = targetId;
+  } else {
+    selected.clear();
+    selected.add(targetId);
+    nextAnchor = targetId;
+  }
+
+  const ordered = visible.filter((id) => selected.has(id));
+  const primaryId = selected.has(targetId) ? targetId : (ordered[ordered.length - 1] ?? null);
+  return { selectedIds: ordered, anchorId: nextAnchor, primaryId };
+}
+
 function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
   const nonce = crypto.randomBytes(16).toString('hex');
   // Echappe '<' pour empecher toute fermeture prematuree de <script> dans le JSON embarque
@@ -277,6 +311,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       border-radius: 4px;
       cursor: pointer;
       border: 1px solid transparent;
+      user-select: none;
     }
     .mod-row:hover { background: var(--hover); }
     .mod-row.selected { background: var(--active); color: var(--active-fg); }
@@ -470,6 +505,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
 
   <script nonce="${nonce}">
     (function () {
+      ${applyModSelection.toString()}
       const vscode = acquireVsCodeApi();
       let state = ${safeJson};
       let activeTab = 'mods';
@@ -477,6 +513,8 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       let folderFilter = 'all';
       let sortMode = 'name';
       let searchQuery = '';
+      let selectedIds = new Set(Array.isArray(state.selectedIds) ? state.selectedIds : (state.selectedId == null ? [] : [state.selectedId]));
+      let selectionAnchorId = state.selectedId;
       let menuOpen = false;
       let consoleOpen = false;
       const assetCache = {}; // projectID -> { loading, kind, query, error, folders, hits }
@@ -539,6 +577,10 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           mods[0] ||
           null
         );
+      }
+
+      function getSelectedMods() {
+        return getFilteredMods().filter((m) => selectedIds.has(m.projectID));
       }
 
       function fileCategoryBadge(rel) {
@@ -710,7 +752,9 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         controlsEl.classList.remove('hidden');
         renderChips();
         const filtered = getFilteredMods();
-        countEl.textContent = filtered.length === mods.length ? \`\${mods.length} mods\` : \`\${filtered.length} / \${mods.length}\`;
+        const selectedCount = filtered.filter((m) => selectedIds.has(m.projectID)).length;
+        const totalText = filtered.length === mods.length ? \`\${mods.length} mods\` : \`\${filtered.length} / \${mods.length}\`;
+        countEl.textContent = selectedCount > 1 ? \`\${totalText} · \${selectedCount} sélectionnés\` : totalText;
         document.getElementById('clear-search').classList.toggle('hidden', !searchQuery);
 
         if (!filtered.length) {
@@ -718,9 +762,15 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           return;
         }
 
-        const selId = (getSelectedMod() || {}).projectID;
+        if (!selectedIds.size) {
+          const fallback = getSelectedMod();
+          if (fallback) {
+            selectedIds.add(fallback.projectID);
+            selectionAnchorId = fallback.projectID;
+          }
+        }
         listEl.innerHTML = filtered.map((m) => {
-          const sel = m.projectID === selId ? 'selected' : '';
+          const sel = selectedIds.has(m.projectID) ? 'selected' : '';
           const badges = [];
           if (m.patch) badges.push('<span class="pill info">patch</span>');
           else if (m.files && m.files.length) badges.push(\`<span class="pill">\${m.files.length} fic.</span>\`);
@@ -734,7 +784,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           const idsText = (m.ids && m.ids.length) ? m.ids.join(', ') : m.folder;
 
           return \`
-            <div class="mod-row \${sel} \${m.enabled ? '' : 'disabled-mod'}" data-mod-id="\${m.projectID}">
+            <div class="mod-row \${sel} \${m.enabled ? '' : 'disabled-mod'}" data-mod-id="\${m.projectID}" aria-selected="\${selectedIds.has(m.projectID)}" title="Clic : sélectionner · Ctrl+clic : ajouter/retirer · Maj+clic : sélectionner une plage">
               <div class="mod-row-left">
                 <div class="mod-row-name">
                   \${m.projectID === state.currentId ? '<span title="Espace dev/ ouvert">★</span>' : ''}
@@ -884,6 +934,10 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         }
 
         const busyAttr = state.busy ? 'disabled' : '';
+        const selectedMods = getSelectedMods();
+        const launchMods = selectedMods.length > 1 && selectedMods.some((x) => x.projectID === m.projectID) ? selectedMods : [m];
+        const launchIds = launchMods.map((x) => x.projectID).join(',');
+        const launchLabel = launchMods.length > 1 ? \`▶ Lancer la sélection (\${launchMods.length})\` : '▶ Lancer seul';
         const side = SIDE_INFO[m.side] || SIDE_INFO.both;
         const manual = isManualSide(m);
         const sideOpts = [
@@ -951,7 +1005,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
               </div>
             </div>
             <div class="actions-bar">
-              \${m.enabled && m.folder === 'mods' ? \`<button class="ghost small" data-mod-action="launchMods" data-id="\${m.projectID}" \${busyAttr} title="Minecraft avec seulement ce mod et ses dépendances">▶ Lancer seul</button>\` : ''}
+              \${m.enabled && m.folder === 'mods' ? \`<button class="ghost small" data-mod-action="launchMods" data-id="\${m.projectID}" data-ids="\${launchIds}" \${busyAttr} title="Minecraft avec les mods sélectionnés et leurs dépendances">\${launchLabel}</button>\` : ''}
               \${m.page ? \`<button class="ghost small" data-mod-action="openPage" data-id="\${m.projectID}">\${m.source === 'modrinth' ? 'Modrinth' : 'CurseForge'} ↗</button>\` : ''}
             </div>
           </div>
@@ -1064,9 +1118,19 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         renderConsole();
       }
 
-      function selectAndRevealMod(projectID) {
-        state.selectedId = projectID;
-        vscode.postMessage({ type: 'selected', projectID });
+      function selectAndRevealMod(projectID, keys = {}) {
+        const result = applyModSelection(
+          getFilteredMods().map((m) => m.projectID),
+          [...selectedIds],
+          selectionAnchorId,
+          projectID,
+          { shiftKey: !!keys.shiftKey, toggleKey: !!(keys.ctrlKey || keys.metaKey) }
+        );
+        selectedIds = new Set(result.selectedIds);
+        selectionAnchorId = result.anchorId;
+        state.selectedId = result.primaryId;
+        state.selectedIds = result.selectedIds;
+        vscode.postMessage({ type: 'selected', projectID: result.primaryId, projectIDs: result.selectedIds });
         renderList();
         renderInspector();
         const row = document.querySelector(\`.mod-row[data-mod-id="\${projectID}"]\`);
@@ -1133,11 +1197,14 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           return;
         }
         if (target.dataset.modId) {
-          selectAndRevealMod(Number(target.dataset.modId));
+          e.preventDefault();
+          selectAndRevealMod(Number(target.dataset.modId), e);
           return;
         }
         if (target.dataset.modAction) {
-          vscode.postMessage({ type: 'modAction', action: target.dataset.modAction, projectID: Number(target.dataset.id) });
+          const projectIDs = String(target.dataset.ids || target.dataset.id || '')
+            .split(',').map(Number).filter(Number.isFinite);
+          vscode.postMessage({ type: 'modAction', action: target.dataset.modAction, projectID: Number(target.dataset.id), projectIDs });
           return;
         }
         if (target.dataset.setSide) {
@@ -1244,7 +1311,14 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         if (msg.type === 'state') {
           const hadErr = msg.lastRun && msg.lastRun.code !== 0;
           if (hadErr) consoleOpen = true;
+          const previousIds = [...selectedIds];
           state = msg;
+          const validIds = new Set(((state.index && state.index.mods) || []).map((m) => m.projectID));
+          const kept = previousIds.filter((id) => validIds.has(id));
+          const incoming = Array.isArray(msg.selectedIds) ? msg.selectedIds.filter((id) => validIds.has(id)) : [];
+          selectedIds = new Set(kept.length ? kept : incoming);
+          if (!selectedIds.size && msg.selectedId != null && validIds.has(msg.selectedId)) selectedIds.add(msg.selectedId);
+          if (!validIds.has(selectionAnchorId)) selectionAnchorId = msg.selectedId;
           commitCache = {}; diffCache = {}; // un sync ou un commit a pu changer l'historique
           renderAll();
         } else if (msg.type === 'logs') {
@@ -1266,11 +1340,13 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           diffCache[msg.projectID + ':' + msg.sha] = { loading: false, error: msg.error, files: msg.files || [] };
           const cur = getSelectedMod();
           if (cur && cur.projectID === msg.projectID) renderInspector();
-        } else if (msg.type === 'selectMod') {
+        } else if (msg.type === 'selectMod' || msg.type === 'selectMods') {
           activeTab = 'mods';
           const mods = (state.index && state.index.mods) || [];
           const targetMod = mods.find((m) => m.projectID === msg.projectID);
-          if (targetMod && !modMatches(targetMod, searchQuery.trim().toLowerCase())) {
+          const requestedIds = Array.isArray(msg.projectIDs) && msg.projectIDs.length ? msg.projectIDs : [msg.projectID];
+          const targetMods = requestedIds.map((id) => mods.find((m) => m.projectID === id)).filter(Boolean);
+          if (targetMod && targetMods.some((m) => !modMatches(m, searchQuery.trim().toLowerCase()))) {
             activeFilter = 'all';
             folderFilter = 'all';
             searchQuery = '';
@@ -1280,6 +1356,8 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
             if (f) f.value = 'all';
           }
           state.selectedId = msg.projectID;
+          selectedIds = new Set(requestedIds);
+          selectionAnchorId = msg.projectID;
           renderAll();
           const row = document.querySelector(\`.mod-row[data-mod-id="\${msg.projectID}"]\`);
           if (row) row.scrollIntoView({ block: 'nearest' });
@@ -1298,4 +1376,4 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
 </html>`;
 }
 
-module.exports = { renderDashboardHtml };
+module.exports = { renderDashboardHtml, applyModSelection };

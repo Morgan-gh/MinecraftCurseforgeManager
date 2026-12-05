@@ -17,6 +17,7 @@ let out;
 let statusBar;
 let dashboardPanel = null;
 let selectedModId = null;
+let selectedModIds = [];
 let busyTitle = null;
 let lastRun = null;
 let logBuffer = [];
@@ -74,6 +75,7 @@ function buildDashboardPayload() {
     stats: index ? model.computeStats(index) : null,
     currentId: current ? current.projectID : null,
     selectedId: selectedModId,
+    selectedIds: selectedModIds,
     busy: busyTitle,
     lastRun,
     logs: logBuffer,
@@ -159,6 +161,11 @@ function load() {
     ? index.mods.find((m) => samePath(m.devDir, folder) || samePath(path.join(repo, 'dev', m.patchName), folder)) || null
     : null;
   if (current && !selectedModId) selectedModId = current.projectID;
+  if (selectedModId && !selectedModIds.length) selectedModIds = [selectedModId];
+  if (index) {
+    selectedModIds = selectedModIds.filter((id) => index.mods.some((m) => m.projectID === id));
+    if (!selectedModIds.includes(selectedModId)) selectedModId = selectedModIds[0] || null;
+  }
   updateViewChrome();
   providers.forEach((p) => p.changed.fire());
   syncDashboard();
@@ -573,7 +580,10 @@ async function setSideForMod(node, explicitSide) {
 }
 
 function openDashboard(selectProjectId) {
-  if (selectProjectId) selectedModId = selectProjectId;
+  if (selectProjectId) {
+    selectedModId = selectProjectId;
+    selectedModIds = [selectProjectId];
+  }
 
   if (dashboardPanel) {
     dashboardPanel.reveal(vscode.ViewColumn.One);
@@ -598,6 +608,9 @@ function openDashboard(selectProjectId) {
     }
     if (msg.type === 'selected') {
       selectedModId = Number(msg.projectID) || null;
+      selectedModIds = Array.isArray(msg.projectIDs)
+        ? [...new Set(msg.projectIDs.map(Number).filter(Number.isFinite))]
+        : (selectedModId == null ? [] : [selectedModId]);
       return;
     }
     if (msg.type === 'clearLogs') {
@@ -624,6 +637,8 @@ function openDashboard(selectProjectId) {
       return;
     }
     if (msg.type === 'modAction') {
+      const requestedIds = Array.isArray(msg.projectIDs) ? msg.projectIDs.map(Number).filter(Number.isFinite) : [];
+      const requestedMods = index ? requestedIds.map((id) => index.mods.find((x) => x.projectID === id)).filter(Boolean) : [];
       const m = index && index.mods.find((x) => x.projectID === Number(msg.projectID));
       if (!m) return;
       const map = {
@@ -635,7 +650,10 @@ function openDashboard(selectProjectId) {
         openPatch: 'modpack.openPatch',
         launchMods: 'modpack.launchMods',
       };
-      if (map[msg.action]) vscode.commands.executeCommand(map[msg.action], { mod: m });
+      if (map[msg.action]) {
+        const nodes = requestedMods.length ? requestedMods.map((mod) => ({ mod })) : [{ mod: m }];
+        vscode.commands.executeCommand(map[msg.action], { mod: m }, nodes);
+      }
       return;
     }
     if (msg.type === 'setSide') {
@@ -752,9 +770,13 @@ const commands = {
     if (code && !dashboardPanel) out.show(true);
   },
   'modpack.launch': () => runMp('launch', [], 'Ouverture du launcher Minecraft…'),
-  // Clic droit sur un ou plusieurs mods (Ctrl/Maj+clic), sinon choix dans la liste ; leurs dependances suivent
+  // Clic droit sur un ou plusieurs mods (Ctrl/Maj+clic), selection du tableau de bord,
+  // ou choix dans la liste ; leurs dependances suivent.
   'modpack.launchMods': async (node, nodes) => {
     let mods = (nodes && nodes.length ? nodes : [node]).map(unwrapMod).filter(Boolean);
+    if (!mods.length && index && selectedModIds.length) {
+      mods = selectedModIds.map((id) => index.mods.find((m) => m.projectID === id)).filter(Boolean);
+    }
     if (!mods.length && index) {
       const picked = await vscode.window.showQuickPick(
         index.mods.filter((m) => m.enabled && m.folder === 'mods').map((m) => ({ label: m.name, mod: m })),
@@ -995,11 +1017,13 @@ function activate(context) {
     });
     if (id !== 'modpack.pack') {
       tv.onDidChangeSelection((e) => {
-        const node = e.selection && e.selection[0];
+        const selection = (e.selection || []).map(unwrapMod).filter(Boolean);
+        const node = selection[0] ? { mod: selection[0] } : null;
         if (node && node.mod) {
           selectedModId = node.mod.projectID;
+          selectedModIds = [...new Set(selection.map((m) => m.projectID))];
           if (dashboardPanel) {
-            dashboardPanel.webview.postMessage({ type: 'selectMod', projectID: node.mod.projectID });
+            dashboardPanel.webview.postMessage({ type: 'selectMods', projectID: node.mod.projectID, projectIDs: selectedModIds });
           }
         }
       });

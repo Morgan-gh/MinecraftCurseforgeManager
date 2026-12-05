@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const model = require('./model');
-const { renderDashboardHtml } = require('./dashboard');
+const { renderDashboardHtml, applyModSelection } = require('./dashboard');
 
 const file = path.join(__dirname, '..', '.mp', 'index.json');
 const sample = {
@@ -88,7 +88,31 @@ assert.ok(html.includes('data-cmd="setBase"'), 'pastille / menu pour changer la 
 const m = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/);
 assert.ok(m, 'script inline present dans dashboard.js');
 new vm.Script(m[1]);
+assert.ok(m[1].includes('function applyModSelection'), 'logique de selection incluse dans la webview');
 assert.ok(m[1].includes('/^\\s*(ECHEC|FAIL|ERREUR|Exception|Error)/i'), 'regex console correctement echappee');
+
+// Selection de mods dans l'ordre actuellement visible (filtre et tri deja appliques)
+assert.deepStrictEqual(applyModSelection([1, 2, 3, 4], [], null, 2), {
+  selectedIds: [2], anchorId: 2, primaryId: 2,
+});
+assert.deepStrictEqual(applyModSelection([1, 2, 3, 4], [2], 2, 4, { shiftKey: true }), {
+  selectedIds: [2, 3, 4], anchorId: 2, primaryId: 4,
+});
+assert.deepStrictEqual(applyModSelection([4, 2, 1], [4], 4, 1, { shiftKey: true }), {
+  selectedIds: [4, 2, 1], anchorId: 4, primaryId: 1,
+}, 'Maj+clic suit le tri visible');
+assert.deepStrictEqual(applyModSelection([1, 3, 5], [1], 1, 5, { shiftKey: true }), {
+  selectedIds: [1, 3, 5], anchorId: 1, primaryId: 5,
+}, 'Maj+clic suit les resultats filtres');
+assert.deepStrictEqual(applyModSelection([1, 2, 3, 4], [1], 1, 3, { toggleKey: true }), {
+  selectedIds: [1, 3], anchorId: 3, primaryId: 3,
+}, 'Ctrl+clic ajoute un mod');
+assert.deepStrictEqual(applyModSelection([1, 2, 3, 4], [1, 3], 3, 1, { toggleKey: true }), {
+  selectedIds: [3], anchorId: 1, primaryId: 3,
+}, 'Ctrl+clic retire un mod sans perdre les autres');
+assert.deepStrictEqual(applyModSelection([1, 2, 3, 4], [1], 2, 4, { shiftKey: true, toggleKey: true }), {
+  selectedIds: [1, 2, 3, 4], anchorId: 2, primaryId: 4,
+}, 'Ctrl+Maj+clic ajoute une plage');
 
 // Historique git par mod
 const history = require('./history');
