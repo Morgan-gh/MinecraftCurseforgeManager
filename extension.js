@@ -774,12 +774,39 @@ async function testSharedMods(config) {
     ? 'Le dossier local est lisible par le plugin.'
     : config.localPath
       ? 'Le dossier local est inaccessible. Vérifie le chemin et ouvre Google Drive pour ordinateur.'
-      : 'Choisis le dossier local dans Google Drive pour ordinateur pour synchroniser les mods.';
+      : 'Choisis le dossier local dans Google Drive pour ordinateur pour comparer et partager les mods et leurs configurations.';
   const message = `${localMessage} ${driveMessage}`;
   if (localOK && (driveStatus === 'reachable' || driveStatus === 'restricted')) {
     return vscode.window.showInformationMessage(message);
   }
   return vscode.window.showWarningMessage(message);
+}
+
+async function runDriveAction(action) {
+  if (!fs.existsSync(path.join(repo, 'scripts', 'drive.ps1'))) {
+    return vscode.window.showWarningMessage('Mets à jour les scripts mp du dépôt pour utiliser la synchronisation Google Drive.');
+  }
+  if (busyTitle) return vscode.window.showWarningMessage('Attends la fin de la commande en cours.');
+  const instance = index?.pack?.profile;
+  const args = ['-Action', action];
+  if (instance) args.push('-Instance', instance);
+  if (action === 'Compare') {
+    await runMp('drive', args, 'Comparaison du profil avec Google Drive…');
+    return out.show(true);
+  }
+  const sending = action === 'Push';
+  const label = sending ? 'Envoyer le profil' : 'Récupérer le profil';
+  const confirm = await vscode.window.showWarningMessage(
+    sending ? 'Remplacer la copie du modpack sur Google Drive par ce profil CurseForge ?'
+      : 'Appliquer les mods et les configurations partagés au profil CurseForge ? Les fichiers remplacés ou retirés seront sauvegardés.',
+    { modal: true, detail: instance || 'Profil CurseForge sélectionné dans le dépôt' },
+    label,
+  );
+  if (confirm !== label || busyTitle) return;
+  const code = await runMp('drive', args, sending ? 'Envoi du profil vers Google Drive…' : 'Récupération du profil depuis Google Drive…');
+  if (code) return;
+  if (!sending) await refresh();
+  out.show(true);
 }
 
 async function configureSharedMods() {
@@ -790,12 +817,18 @@ async function configureSharedMods() {
     }
     if (config) {
       const action = await vscode.window.showQuickPick([
+        ...(config.localPath ? [
+          { label: '$(diff) Comparer avec Google Drive', description: 'Voir les différences dans les mods et les configurations', id: 'Compare' },
+          { label: '$(cloud-upload) Envoyer le profil', description: 'Mods, configurations et icônes vers Drive', id: 'Push' },
+          { label: '$(cloud-download) Récupérer le profil', description: 'Drive vers le profil CurseForge sélectionné', id: 'Pull' },
+        ] : []),
         { label: '$(plug) Vérifier la connexion', id: 'check' },
         { label: '$(link-external) Ouvrir dans Google Drive', id: 'open' },
         { label: '$(edit) Modifier le dossier partagé', id: 'edit' },
         { label: '$(close) Retirer le dossier partagé', id: 'remove' },
       ], { title: 'Dossier de synchronisation', placeHolder: config.localPath || 'Lien Google Drive configuré' });
       if (!action) return;
+      if (['Compare', 'Push', 'Pull'].includes(action.id)) return await runDriveAction(action.id);
       if (action.id === 'check') return await testSharedMods(config);
       if (action.id === 'open') {
         const link = sharedMods.parseDriveFolderLink(config.url || '');
@@ -811,7 +844,7 @@ async function configureSharedMods() {
 
     const input = await vscode.window.showInputBox({
       title: 'Dossier de synchronisation Google Drive',
-      prompt: 'Colle le lien de partage du dossier qui contient les fichiers de mods.',
+      prompt: 'Colle le lien du dossier Google Drive utilisé pour partager le modpack.',
       placeHolder: 'https://drive.google.com/drive/folders/…',
       value: config?.url,
       ignoreFocusOut: true,
@@ -821,7 +854,7 @@ async function configureSharedMods() {
     const link = sharedMods.parseDriveFolderLink(input);
     if (!link) return;
     const source = await vscode.window.showQuickPick([
-      { label: 'Choisir le dossier local', description: 'Utiliser les mods via Google Drive pour ordinateur', id: 'local' },
+      { label: 'Choisir le dossier Google Drive sur ce PC', description: 'Sélectionner la destination partagée dans Google Drive pour ordinateur', id: 'local' },
       { label: 'Enregistrer le lien seul', description: 'Vérifier la réponse de Google Drive', id: 'link' },
     ], { title: 'Associer le dossier sur ce PC' });
     if (!source) return;

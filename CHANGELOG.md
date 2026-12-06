@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Compare les dossiers de mods et de configurations du profil CurseForge avec la copie partagée sur Google Drive.
+- Envoie ou récupère le profil avec les JAR hors CurseForge et les icônes des mods.
+
 ## 0.7.0
 
 - Dossier de synchronisation Google Drive configurable par modpack.

@@ -324,6 +324,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
 
     /* Inspector */
     .mod-icon { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; flex: none; vertical-align: middle; }
+    .mod-icon.fallback { display: inline-grid; place-items: center; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 11px; }
     .mod-icon.big { width: 40px; height: 40px; margin-right: 8px; }
     .inspector {
       flex: 1;
@@ -789,7 +790,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
               <div class="mod-row-left">
                 <div class="mod-row-name">
                   \${m.projectID === state.currentId ? '<span title="Espace dev/ ouvert">★</span>' : ''}
-                  \${m.iconUri ? \`<img class="mod-icon" src="\${esc(m.iconUri)}" alt="" />\` : ''}
+                  \${m.iconUri ? \`<img class="mod-icon" src="\${esc(m.iconUri)}" alt="" />\` : \`<span class="mod-icon fallback" aria-hidden="true">\${esc(Array.from(m.name || '?')[0].toUpperCase())}</span>\`}
                   <span>\${esc(m.name)}</span>
                   \${m.enabled ? '' : '<span class="pill warn">désactivé</span>'}
                 </div>

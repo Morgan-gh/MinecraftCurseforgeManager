@@ -30,20 +30,17 @@ Pour tester une série contiguë, cliquez sur le premier mod puis faites `Maj+cl
 
 ## Dossier partagé Google Drive
 
-Dans le tableau de bord, ouvrez **Plus → Dossier de synchronisation**. Collez le lien
-Google Drive du dossier qui contient les fichiers de mods, puis sélectionnez ce même
-dossier dans l'Explorateur avec Google Drive pour ordinateur. Chaque PC configure son
-propre chemin. Vous pouvez aussi enregistrer et tester le lien seul. Le menu permet
-ensuite de vérifier, modifier ou retirer le dossier.
+Dans le tableau de bord, ouvrez **Plus → Dossier de synchronisation**. Renseignez
+le lien du dossier partagé et sélectionnez-le dans Google Drive pour ordinateur.
+Chaque PC sélectionne son propre chemin vers le même dossier partagé. Le plugin
+trouve les dossiers `mods/` et `config/` dans le profil CurseForge sélectionné.
 
-Le test vérifie la réponse de la page Google Drive et la lecture du dossier local
-séparément. L'accès à un partage privé passe par le compte connecté à Google Drive
-pour ordinateur. Le test ne vérifie pas l'état de synchronisation des fichiers.
+- **Comparer avec Google Drive** liste les fichiers présents d'un seul côté et les différences de contenu.
+- **Envoyer le profil** partage les JAR, y compris les mods hors CurseForge, les configurations et les icônes disponibles.
+- **Récupérer le profil** applique cette copie au profil sélectionné et met à jour la liste des mods. Les fichiers remplacés ou retirés sont sauvegardés dans `.mp-drive-backups/` dans le profil.
 
-Les scripts `mp` compatibles récupèrent les fichiers manquants directement dans ce
-dossier pour les mods hors CurseForge déclarés sans URL dans `mods.json`. Le nom et
-l'empreinte SHA1 doivent correspondre à ceux du modpack. Placez les builds d'essai
-dans un autre dossier.
+Fermez Minecraft avant l'envoi ou la récupération. Attendez la fin du transfert
+dans Google Drive pour ordinateur avant de lancer une action sur un autre PC.
 
 ## Installation
 
