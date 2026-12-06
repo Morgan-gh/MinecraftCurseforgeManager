@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Dossier de synchronisation Google Drive configurable par modpack.
+- Vérification de la réponse du lien Google Drive et de l'accès au dossier local.
+- Récupération des mods locaux sans URL depuis le dossier partagé avec les scripts `mp` compatibles, après vérification SHA1.
+
 ## 0.6.0
 
 - nouveau nom : **CurseForge Mod Manager** ;

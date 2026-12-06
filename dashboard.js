@@ -637,6 +637,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
                 <button class="menu-item" data-cmd="setBase" \${busyAttr}><span>⇄ Changer la référence</span><span class="menu-sub">mp base</span></button>
                 <div class="menu-sep"></div>
                 <button class="menu-item" data-cmd="refresh" \${busyAttr}><span>↻ Relire l'index</span><span class="menu-sub">mp index</span></button>
+                <button class="menu-item" data-cmd="sharedMods"><span>Dossier de synchronisation</span><span class="menu-sub">Google Drive</span></button>
                 <button class="menu-item" data-cmd="showOutput"><span>⎘ Ouvrir Sortie &gt; Modpack</span><span class="menu-sub">VS Code</span></button>
               </div>
             </div>
@@ -1011,7 +1012,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           </div>
 
           \${m.compat ? \`<div class="pill warn" style="display:block;margin:8px 0;white-space:normal">⚠ Probablement incompatible avec le pack : \${esc(m.compat)}</div>\` : ''}
-          \${m.source === 'local' ? '<div class="pill muted" style="display:block;margin:8px 0;white-space:normal">Ni sur CurseForge ni sur Modrinth : les autres PC doivent copier le jar à la main (ou mettre un lien dans « url » de mods.json).</div>' : ''}
+          \${m.source === 'local' ? '<div class="pill muted" style="display:block;margin:8px 0;white-space:normal">Mod local. Déposez le fichier exact dans le dossier de synchronisation pour le partager avec les autres PC.</div>' : ''}
           \${modifsSection}
           \${renderHistory(m)}
           \${renderAssetExplorer(m)}

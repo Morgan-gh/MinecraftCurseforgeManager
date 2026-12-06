@@ -3,7 +3,7 @@
   "displayName": "CurseForge Mod Manager",
   "icon": "media/icon.png",
   "description": "Gérez, inspectez et testez vos modpacks CurseForge directement dans VS Code.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "arcane-sorcerer",
   "license": "UNLICENSED",
   "pricing": "Free",
@@ -26,6 +26,7 @@
     "dashboard.js",
     "history.js",
     "model.js",
+    "shared-mods.js",
     "media/**/*",
     "README.md",
     "CHANGELOG.md"
@@ -47,6 +48,7 @@
       ]
     },
     "commands": [
+      { "command": "modpack.sharedMods", "title": "Dossier de synchronisation", "category": "CurseForge Mod Manager", "icon": "$(cloud)" },
       { "command": "modpack.dashboard", "title": "Ouvrir le tableau de bord", "category": "CurseForge Mod Manager", "icon": "$(dashboard)" },
       { "command": "modpack.inspectMod", "title": "Voir la fiche du mod", "category": "CurseForge Mod Manager", "icon": "$(open-preview)" },
       { "command": "modpack.refresh", "title": "Relire le modpack (mp index)", "category": "CurseForge Mod Manager", "icon": "$(refresh)" },
@@ -81,6 +83,7 @@
     ],
     "menus": {
       "view/title": [
+        { "command": "modpack.sharedMods", "when": "view == modpack.pack", "group": "3_sync@1" },
         { "command": "modpack.dashboard", "when": "view == modpack.pack", "group": "navigation@1" },
         { "command": "modpack.sync", "when": "view == modpack.pack", "group": "navigation@2" },
         { "command": "modpack.launch", "when": "view == modpack.pack", "group": "navigation@1" },
@@ -129,6 +132,7 @@
         { "command": "modpack.deleteFile", "when": "viewItem =~ /^modFile/", "group": "3_danger@1" }
       ],
       "commandPalette": [
+        { "command": "modpack.sharedMods", "when": "modpack.found" },
         { "command": "modpack.openFile", "when": "false" },
         { "command": "modpack.openFileDirect", "when": "false" },
         { "command": "modpack.revealFile", "when": "false" },

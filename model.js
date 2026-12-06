@@ -161,7 +161,7 @@ function modNode(m, extra = {}) {
   if (m.ids && m.ids.length) tooltipLines.push(`Mod IDs : ${m.ids.join(', ')}`);
   if (m.status) tooltipLines.push(`Statut : ${statusText(m.status)}`);
   if (m.compat) tooltipLines.push(`⚠ Probablement incompatible : ${m.compat}`);
-  if (m.source === 'local') tooltipLines.push('Ni sur CurseForge ni sur Modrinth : les autres PC doivent copier le jar à la main (ou mettre un lien dans "url" de mods.json).');
+  if (m.source === 'local') tooltipLines.push('Mod local : placez le fichier exact dans le dossier de synchronisation pour le partager.');
 
   const node = {
     label: m.name,

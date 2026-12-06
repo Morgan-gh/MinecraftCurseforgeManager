@@ -6,6 +6,7 @@ const cp = require('child_process');
 const model = require('./model');
 const { renderDashboardHtml } = require('./dashboard');
 const history = require('./history');
+const sharedMods = require('./shared-mods');
 
 const MAX_LOG_LINES = 350;
 
@@ -632,6 +633,7 @@ function openDashboard(selectProjectId) {
         refresh: 'modpack.refresh',
         showOutput: 'modpack.showOutput',
         openProfile: 'modpack.openProfile',
+        sharedMods: 'modpack.sharedMods',
       };
       if (map[msg.name]) vscode.commands.executeCommand(map[msg.name]);
       return;
@@ -755,7 +757,97 @@ function refreshModsView() {
   if (modsProvider) modsProvider.changed.fire();
 }
 
+async function testSharedMods(config) {
+  const link = sharedMods.parseDriveFolderLink(config.url || '');
+  if (!link) return vscode.window.showWarningMessage('Le lien enregistré ne pointe pas vers un dossier Google Drive.');
+  const [driveStatus, localOK] = await vscode.window.withProgress({
+    location: vscode.ProgressLocation.Notification,
+    title: 'Vérification du dossier partagé…',
+  }, () => Promise.all([sharedMods.checkDrivePage(link), sharedMods.checkLocalFolder(config.localPath)]));
+  const driveMessage = {
+    reachable: 'La page Google Drive répond.',
+    restricted: 'Google Drive répond. La connexion à un compte ou une autorisation est requise pour le lien.',
+    missing: 'Google Drive signale un lien introuvable. Vérifie le lien ou les droits de partage.',
+    unavailable: 'Impossible de vérifier le lien Google Drive. Vérifie la connexion Internet.',
+  }[driveStatus];
+  const localMessage = localOK
+    ? 'Le dossier local est lisible par le plugin.'
+    : config.localPath
+      ? 'Le dossier local est inaccessible. Vérifie le chemin et ouvre Google Drive pour ordinateur.'
+      : 'Choisis le dossier local dans Google Drive pour ordinateur pour synchroniser les mods.';
+  const message = `${localMessage} ${driveMessage}`;
+  if (localOK && (driveStatus === 'reachable' || driveStatus === 'restricted')) {
+    return vscode.window.showInformationMessage(message);
+  }
+  return vscode.window.showWarningMessage(message);
+}
+
+async function configureSharedMods() {
+  try {
+    let config;
+    try { config = await sharedMods.readConfig(repo); } catch (error) {
+      vscode.window.showWarningMessage(error.message);
+    }
+    if (config) {
+      const action = await vscode.window.showQuickPick([
+        { label: '$(plug) Vérifier la connexion', id: 'check' },
+        { label: '$(link-external) Ouvrir dans Google Drive', id: 'open' },
+        { label: '$(edit) Modifier le dossier partagé', id: 'edit' },
+        { label: '$(close) Retirer le dossier partagé', id: 'remove' },
+      ], { title: 'Dossier de synchronisation', placeHolder: config.localPath || 'Lien Google Drive configuré' });
+      if (!action) return;
+      if (action.id === 'check') return await testSharedMods(config);
+      if (action.id === 'open') {
+        const link = sharedMods.parseDriveFolderLink(config.url || '');
+        if (link) await vscode.env.openExternal(vscode.Uri.parse(link.href));
+        return;
+      }
+      if (action.id === 'remove') {
+        await sharedMods.writeConfig(repo, null);
+        vscode.window.showInformationMessage('Dossier partagé retiré de ce modpack.');
+        return;
+      }
+    }
+
+    const input = await vscode.window.showInputBox({
+      title: 'Dossier de synchronisation Google Drive',
+      prompt: 'Colle le lien de partage du dossier qui contient les fichiers de mods.',
+      placeHolder: 'https://drive.google.com/drive/folders/…',
+      value: config?.url,
+      ignoreFocusOut: true,
+      validateInput: (value) => sharedMods.parseDriveFolderLink(value) ? undefined : 'Utilise un lien HTTPS vers un dossier Google Drive.',
+    });
+    if (input === undefined) return;
+    const link = sharedMods.parseDriveFolderLink(input);
+    if (!link) return;
+    const source = await vscode.window.showQuickPick([
+      { label: 'Choisir le dossier local', description: 'Utiliser les mods via Google Drive pour ordinateur', id: 'local' },
+      { label: 'Enregistrer le lien seul', description: 'Vérifier la réponse de Google Drive', id: 'link' },
+    ], { title: 'Associer le dossier sur ce PC' });
+    if (!source) return;
+    let localPath = null;
+    if (source.id === 'local') {
+      const selection = await vscode.window.showOpenDialog({
+        title: 'Sélectionne le même dossier dans Google Drive pour ordinateur',
+        openLabel: 'Utiliser ce dossier',
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        defaultUri: config?.localPath ? vscode.Uri.file(config.localPath) : undefined,
+      });
+      if (!selection?.length) return;
+      localPath = selection[0].fsPath;
+    }
+    config = { url: link.href, localPath };
+    await sharedMods.writeConfig(repo, config);
+    await testSharedMods(config);
+  } catch (error) {
+    vscode.window.showErrorMessage(`Dossier de synchronisation : ${error.message}`);
+  }
+}
+
 const commands = {
+  'modpack.sharedMods': configureSharedMods,
   'modpack.dashboard': () => openDashboard(),
   'modpack.inspectMod': async (node) => {
     const m = await pickMod(node);
