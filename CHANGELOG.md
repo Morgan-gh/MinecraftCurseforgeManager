@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Au changement de profil CurseForge, propose de choisir les JAR manquants dans le dossier Google Drive configuré.
+- Lit le lien d’un dossier accessible à tous les détenteurs du lien. Pour un dossier privé, utilise Google Drive pour ordinateur.
+- Ajoute uniquement les mods sélectionnés et compatibles, sans écraser les JAR installés ni modifier les configurations.
+
 ## 0.8.0
 
 - Compare les dossiers de mods et de configurations du profil CurseForge avec la copie partagée sur Google Drive.

@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { checkDrivePage, checkLocalFolder, parseDriveFolderLink, readConfig, writeConfig } = require('./shared-mods');
+const { listSharedJars, readPublicFolderEntries, stageJar } = require('./shared-mods');
 
 test('accepte les liens de dossiers Drive et conserve la clé de partage', () => {
   const link = parseDriveFolderLink('https://drive.google.com/drive/u/1/folders/abc_123?usp=sharing&resourcekey=0-xyz');
@@ -54,4 +55,43 @@ test('garde la configuration par modpack et vérifie la lecture du dossier', asy
   assert.equal(await checkLocalFolder(path.join(repo, '.mp', 'shared-mods.json')), false);
   await writeConfig(repo, null);
   assert.equal(await readConfig(repo), null);
+});
+
+test('lit le dossier public en ignorant les liens et noms qui ne désignent pas un JAR Drive', () => {
+  const row = (url, name) => `<a href="${url}"><div class="flip-entry-title">${name}</div></a>`;
+  const entries = readPublicFolderEntries(`<div class="flip-entries">${[
+    row('https://drive.google.com/file/d/jar-1/view?usp=drive_web&amp;resourcekey=0-abc', 'A &amp; B.jar'),
+    row('https://drive.google.com/file/d/jar-2/view', '..&#47;evil.jar'),
+    row('https://drive.google.com.evil.example/file/d/jar-3/view', 'third.jar'),
+    row('https://drive.google.com/file/d/config/view', 'settings.toml'),
+    row('https://drive.google.com/drive/folders/nested', 'mods'),
+  ].join('')}</div>`);
+  assert.deepEqual(entries.map((entry) => entry.name), ['A & B.jar', 'mods']);
+  assert.equal(entries[0].download.searchParams.get('id'), 'jar-1');
+  assert.equal(entries[0].download.searchParams.get('resourcekey'), '0-abc');
+  assert.equal(entries[1].folder.pathname, '/drive/folders/nested');
+  assert.deepEqual(readPublicFolderEntries('<div class="flip-entries"></div>'), []);
+  assert.throws(() => readPublicFolderEntries('<title>Sign in</title>'), /liste publique/);
+});
+
+test('propose seulement les JAR manquants et prépare uniquement les fichiers choisis', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'shared-import-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const drive = path.join(dir, 'drive');
+  const nested = path.join(drive, 'mods');
+  const installed = path.join(dir, 'profile', 'mods');
+  const staging = path.join(dir, 'staging');
+  await Promise.all([nested, installed, staging].map((p) => mkdir(p, { recursive: true })));
+  await Promise.all([
+    writeFile(path.join(drive, 'already.jar'), 'other version'),
+    writeFile(path.join(installed, 'ALREADY.jar.disabled'), 'installed version'),
+    writeFile(path.join(drive, 'first.jar'), 'first'),
+    writeFile(path.join(nested, 'second.jar'), 'second'),
+    writeFile(path.join(nested, 'settings.toml'), 'private config'),
+  ]);
+  const files = await listSharedJars({ localPath: drive }, installed);
+  assert.deepEqual(files.map((file) => file.name), ['first.jar', 'second.jar']);
+  await stageJar(files[1], staging);
+  assert.equal(await readFile(path.join(staging, 'second.jar'), 'utf8'), 'second');
+  await assert.rejects(readFile(path.join(staging, 'first.jar')), { code: 'ENOENT' });
 });

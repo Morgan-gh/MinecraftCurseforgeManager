@@ -179,16 +179,22 @@ let modsDir = null;
 let addTimer = null;
 let adding = false;
 let addAgain = false;
+let importingDriveMods = false;
 function watchProfileMods() {
   const dir = index && index.pack && index.pack.profile ? path.join(index.pack.profile, 'mods') : null;
   if (dir === modsDir) return;
+  clearTimeout(addTimer);
   if (modsWatcher) modsWatcher.dispose();
   modsDir = dir;
   modsWatcher = null;
   if (!dir || !fs.existsSync(dir)) return;
   modsWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), '*.jar'));
   // 3 s : le temps que la copie finisse et que l'app CurseForge note le mod (sinon il serait pris pour un jar local)
-  modsWatcher.onDidCreate(() => { clearTimeout(addTimer); addTimer = setTimeout(addDroppedMods, 3000); });
+  modsWatcher.onDidCreate(() => {
+    if (importingDriveMods) return;
+    clearTimeout(addTimer);
+    addTimer = setTimeout(addDroppedMods, 3000);
+  });
 }
 async function addDroppedMods() {
   if (adding) { addAgain = true; return; }
@@ -774,7 +780,7 @@ async function testSharedMods(config) {
     ? 'Le dossier local est lisible par le plugin.'
     : config.localPath
       ? 'Le dossier local est inaccessible. Vérifie le chemin et ouvre Google Drive pour ordinateur.'
-      : 'Choisis le dossier local dans Google Drive pour ordinateur pour comparer et partager les mods et leurs configurations.';
+      : 'Le lien seul permet de lire les mods d’un dossier public. Pour un dossier privé, sélectionne son chemin dans Google Drive pour ordinateur.';
   const message = `${localMessage} ${driveMessage}`;
   if (localOK && (driveStatus === 'reachable' || driveStatus === 'restricted')) {
     return vscode.window.showInformationMessage(message);
@@ -782,31 +788,72 @@ async function testSharedMods(config) {
   return vscode.window.showWarningMessage(message);
 }
 
-async function runDriveAction(action) {
-  if (!fs.existsSync(path.join(repo, 'scripts', 'drive.ps1'))) {
-    return vscode.window.showWarningMessage('Mets à jour les scripts mp du dépôt pour utiliser la synchronisation Google Drive.');
+async function offerDriveMods(instance, { manual = false } = {}) {
+  if (!instance || busyTitle || importingDriveMods) return;
+  importingDriveMods = true;
+  let staging;
+  try {
+    const config = await sharedMods.readConfig(repo);
+    if (!config) return;
+    if (!fs.existsSync(path.join(repo, 'scripts', 'drive-mods.ps1'))) {
+      if (manual) vscode.window.showWarningMessage('Mets à jour les scripts mp du dépôt pour ajouter les mods Google Drive.');
+      return;
+    }
+    const files = await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification,
+      title: 'Recherche des mods Google Drive absents du profil…',
+    }, () => sharedMods.listSharedJars(config, path.join(instance, 'mods')));
+    if (!files.length) {
+      if (manual) vscode.window.showInformationMessage('Aucun fichier .jar manquant dans le dossier Google Drive.');
+      return;
+    }
+    const selected = await vscode.window.showQuickPick(
+      files.map((file) => ({ label: file.name, file, picked: true })),
+      {
+        canPickMany: true,
+        title: `Ajouter les mods Google Drive à ${path.basename(instance)} ?`,
+        placeHolder: 'Entrée pour ajouter les mods cochés, Échap pour passer',
+      },
+    );
+    if (!selected?.length || !samePath(index?.pack?.profile, instance) || busyTitle) return;
+    staging = await fs.promises.mkdtemp(path.join(repo, '.mp', 'drive-jars-'));
+    const errors = [];
+    let staged = 0;
+    await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification, title: 'Récupération des mods sélectionnés…',
+    }, async (progress) => {
+      for (const { file } of selected) {
+        progress.report({ message: file.name });
+        try { await sharedMods.stageJar(file, staging); staged++; }
+        catch (error) {
+          await fs.promises.rm(path.join(staging, file.name), { force: true });
+          errors.push(`${file.name} : ${error.message}`);
+        }
+      }
+    });
+    if (errors.length) {
+      errors.forEach((error) => out.appendLine(error));
+      vscode.window.showWarningMessage(`${errors.length} mod(s) n’ont pas pu être récupérés. Voir la sortie CurseForge Mod Manager.`);
+      out.show(true);
+    }
+    if (staged && samePath(index?.pack?.profile, instance) && !busyTitle) {
+      await runAndRefresh('drive-mods', ['-Instance', instance, '-Source', staging], 'Ajout des mods Google Drive…');
+      out.show(true);
+    }
+  } catch (error) {
+    vscode.window.showWarningMessage(`Mods Google Drive : ${error.message}`);
+  } finally {
+    importingDriveMods = false;
+    if (staging) await fs.promises.rm(staging, { recursive: true, force: true }).catch((error) => out.appendLine(error.message));
   }
-  if (busyTitle) return vscode.window.showWarningMessage('Attends la fin de la commande en cours.');
-  const instance = index?.pack?.profile;
-  const args = ['-Action', action];
-  if (instance) args.push('-Instance', instance);
-  if (action === 'Compare') {
-    await runMp('drive', args, 'Comparaison du profil avec Google Drive…');
-    return out.show(true);
-  }
-  const sending = action === 'Push';
-  const label = sending ? 'Envoyer le profil' : 'Récupérer le profil';
-  const confirm = await vscode.window.showWarningMessage(
-    sending ? 'Remplacer la copie du modpack sur Google Drive par ce profil CurseForge ?'
-      : 'Appliquer les mods et les configurations partagés au profil CurseForge ? Les fichiers remplacés ou retirés seront sauvegardés.',
-    { modal: true, detail: instance || 'Profil CurseForge sélectionné dans le dépôt' },
-    label,
-  );
-  if (confirm !== label || busyTitle) return;
-  const code = await runMp('drive', args, sending ? 'Envoi du profil vers Google Drive…' : 'Récupération du profil depuis Google Drive…');
-  if (code) return;
-  if (!sending) await refresh();
-  out.show(true);
+}
+
+async function importProfile(instance, noGit, title) {
+  const previous = index?.pack?.profile;
+  const code = await runAndRefresh('import', [instance, ...(noGit ? ['-NoGit'] : [])], title);
+  const active = index?.pack?.profile;
+  if (!code && samePath(active, instance) && !samePath(active, previous)) await offerDriveMods(active);
+  return code;
 }
 
 async function configureSharedMods() {
@@ -817,18 +864,14 @@ async function configureSharedMods() {
     }
     if (config) {
       const action = await vscode.window.showQuickPick([
-        ...(config.localPath ? [
-          { label: '$(diff) Comparer avec Google Drive', description: 'Voir les différences dans les mods et les configurations', id: 'Compare' },
-          { label: '$(cloud-upload) Envoyer le profil', description: 'Mods, configurations et icônes vers Drive', id: 'Push' },
-          { label: '$(cloud-download) Récupérer le profil', description: 'Drive vers le profil CurseForge sélectionné', id: 'Pull' },
-        ] : []),
+        { label: '$(cloud-download) Ajouter des mods depuis Google Drive', description: 'Vérifier les JAR manquants dans le profil CurseForge', id: 'add' },
         { label: '$(plug) Vérifier la connexion', id: 'check' },
         { label: '$(link-external) Ouvrir dans Google Drive', id: 'open' },
         { label: '$(edit) Modifier le dossier partagé', id: 'edit' },
         { label: '$(close) Retirer le dossier partagé', id: 'remove' },
       ], { title: 'Dossier de synchronisation', placeHolder: config.localPath || 'Lien Google Drive configuré' });
       if (!action) return;
-      if (['Compare', 'Push', 'Pull'].includes(action.id)) return await runDriveAction(action.id);
+      if (action.id === 'add') return await offerDriveMods(index?.pack?.profile, { manual: true });
       if (action.id === 'check') return await testSharedMods(config);
       if (action.id === 'open') {
         const link = sharedMods.parseDriveFolderLink(config.url || '');
@@ -855,7 +898,7 @@ async function configureSharedMods() {
     if (!link) return;
     const source = await vscode.window.showQuickPick([
       { label: 'Choisir le dossier Google Drive sur ce PC', description: 'Sélectionner la destination partagée dans Google Drive pour ordinateur', id: 'local' },
-      { label: 'Enregistrer le lien seul', description: 'Vérifier la réponse de Google Drive', id: 'link' },
+      { label: 'Utiliser seulement le lien Google Drive', description: 'Lire les mods d’un dossier accessible à tous les détenteurs du lien', id: 'link' },
     ], { title: 'Associer le dossier sur ce PC' });
     if (!source) return;
     let localPath = null;
@@ -961,7 +1004,7 @@ const commands = {
       ], { title: `Que faire de ${name} ?` });
       if (!how) return;
       if (how.importIt) {
-        const code = await runAndRefresh('import', [args[0], '-NoGit'], `Le pack devient ${name}…`);
+        const code = await importProfile(args[0], true, `Le pack devient ${name}…`);
         if (!code) vscode.window.showInformationMessage(`Le pack est maintenant ${name}. À envoyer sur GitHub avec « Synchroniser » > Depuis GitHub.`);
         return;
       }
@@ -989,7 +1032,7 @@ const commands = {
         'Synchroniser d\'abord (mp sync)'
       );
       if (choice === 'Importer sans Git (-NoGit)') {
-        await runAndRefresh('import', [pick.label, '-NoGit'], `Import local de ${pick.label}…`);
+        await importProfile(pick.description, true, `Import local de ${pick.label}…`);
       } else if (choice === 'Synchroniser d\'abord (mp sync)') {
         await syncWithConfirm();
       }
@@ -1003,9 +1046,9 @@ const commands = {
       'Importer sans Git (-NoGit)'
     );
     if (choice === 'Importer et pousser sur GitHub') {
-      await runAndRefresh('import', [pick.label], `Import de ${pick.label}…`);
+      await importProfile(pick.description, false, `Import de ${pick.label}…`);
     } else if (choice === 'Importer sans Git (-NoGit)') {
-      await runAndRefresh('import', [pick.label, '-NoGit'], `Import local de ${pick.label}…`);
+      await importProfile(pick.description, true, `Import local de ${pick.label}…`);
     }
   },
   'modpack.findMod': async () => {
