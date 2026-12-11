@@ -125,7 +125,7 @@ async function listJars(folder, token, fromRoot = true) {
     const url = new URL(API + '/files');
     url.search = new URLSearchParams({
       q: "'" + folder.id + "' in parents and trashed = false", pageSize: '1000',
-      fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,resourceKey,sha1Checksum,capabilities(canDownload))',
+      fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,resourceKey,sha1Checksum,capabilities(canDownload,canDelete))',
       supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
     });
     if (pageToken) url.searchParams.set('pageToken', pageToken);
@@ -195,4 +195,12 @@ async function upload(folder, file, token, onProgress = () => {}) {
   return data;
 }
 
-module.exports = { readClient, connect, getToken, folderFromLink, inspectFolder, listJars, download, upload, SESSION_KEY, CLIENT_KEY };
+async function deleteFile(file, token) {
+  if (!file?.id) throw new Error('Fichier Drive sans identifiant.');
+  if (file.capabilities?.canDelete === false) throw new Error('Suppression interdite pour ce fichier Google Drive.');
+  const url = new URL(API + '/files/' + encodeURIComponent(file.id));
+  url.search = new URLSearchParams({ supportsAllDrives: 'true' });
+  await request(url, token, { method: 'DELETE', headers: resourceHeader(file) });
+}
+
+module.exports = { readClient, connect, getToken, folderFromLink, inspectFolder, listJars, download, upload, deleteFile, SESSION_KEY, CLIENT_KEY };

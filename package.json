@@ -3,7 +3,7 @@
   "displayName": "CurseForge Mod Manager",
   "icon": "media/icon.png",
   "description": "Gérez, inspectez et testez vos modpacks CurseForge directement dans VS Code.",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "publisher": "arcane-sorcerer",
   "license": "UNLICENSED",
   "pricing": "Free",

@@ -485,6 +485,39 @@ async function confirmRemovals(items, describe) {
   return approved;
 }
 
+async function chooseDriveVersion(conflict) {
+  const local = conflict.local;
+  const remote = conflict.remote;
+  const choice = await vscode.window.showQuickPick([
+    {
+      label: `Local — ${local.fileName}`,
+      description: `${local.sha1} · ${local.path}`,
+      detail: 'Conserver le JAR du profil et supprimer la version Google Drive.',
+      value: 'local',
+    },
+    {
+      label: `Google Drive — ${remote.name}`,
+      description: `${remote.sha1Checksum} · dossier partagé Google Drive`,
+      detail: 'Télécharger cette version dans le profil et supprimer la version locale.',
+      value: 'drive',
+    },
+  ], {
+    title: `Deux versions différentes pour ${local.fileName}`,
+    placeHolder: 'Choisis la version à conserver',
+    ignoreFocusOut: true,
+  });
+  if (!choice) return null;
+  const target = choice.value === 'local' ? 'Google Drive' : 'locale';
+  const confirm = await vscode.window.showWarningMessage(
+    `Supprimer la version ${target} de ${local.fileName} ?`,
+    { modal: true, detail: choice.value === 'local'
+      ? 'Le fichier Drive sera supprimé définitivement du dossier partagé.'
+      : 'Le fichier local sera remplacé par la version Google Drive.' },
+    'Supprimer', 'Annuler'
+  );
+  return confirm === 'Supprimer' ? choice.value : null;
+}
+
 async function cleanConfigs() {
   const instance = index?.pack?.profile;
   if (!instance || syncing || busyTitle || adding || importingDriveMods) return;
@@ -558,7 +591,11 @@ async function syncWithConfirm(withGit = true) {
     try { config = await sharedMods.readConfig(repo); } catch (error) { out.appendLine(error.message); }
     report = await vscode.window.withProgress({
       location: vscode.ProgressLocation.Notification, title: 'Téléchargements et envois Google Drive…',
-    }, () => syncDrive.transferPlan(plan, staging, config, secrets, (line) => { out.appendLine(line); pushLogs(line); }));
+    }, () => syncDrive.transferPlan(
+      plan, staging, config, secrets,
+      (line) => { out.appendLine(line); pushLogs(line); },
+      chooseDriveVersion,
+    ));
     if (!samePath(index?.pack?.profile, instance)) throw new Error('Le profil actif a changé pendant la synchronisation.');
     await fs.promises.writeFile(planFile, JSON.stringify(plan), 'utf8');
     const applied = await runAndRefresh('sync-plan', ['-Action', 'Apply', ...args], 'Application de la liste au profil…');

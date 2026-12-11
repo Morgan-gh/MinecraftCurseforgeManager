@@ -6,6 +6,18 @@ const path = require('node:path');
 const test = require('node:test');
 const { checkDrivePage, checkLocalFolder, parseDriveFolderLink, readConfig, writeConfig } = require('./shared-mods');
 const { listSharedJars, readPublicFolderEntries, stageJar } = require('./shared-mods');
+const { findVersionConflicts } = require('./sync-drive');
+
+test('repere deux versions d’un même JAR entre le profil et Drive', () => {
+  const plan = { uploads: [{ fileID: -1, fileName: 'example.jar', sha1: 'a'.repeat(40), path: 'C:/profile/mods/example.jar' }] };
+  const conflicts = findVersionConflicts(plan, [
+    { id: 'drive-1', name: 'example.jar', sha1Checksum: 'b'.repeat(40), authenticated: true },
+    { id: 'drive-2', name: 'other.jar', sha1Checksum: 'c'.repeat(40), authenticated: true },
+  ]);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].remote.id, 'drive-1');
+  assert.equal(conflicts[0].local.path, 'C:/profile/mods/example.jar');
+});
 
 test('accepte les liens de dossiers Drive et conserve la clé de partage', () => {
   const link = parseDriveFolderLink('https://drive.google.com/drive/u/1/folders/abc_123?usp=sharing&resourcekey=0-xyz');

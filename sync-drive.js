@@ -37,6 +37,55 @@ function findSharedJar(files, jar) {
   return files.find((file) => file.sha1Checksum && file.sha1Checksum.toLowerCase() === jar.sha1.toLowerCase());
 }
 
+function findVersionConflicts(plan, files) {
+  const byName = new Map();
+  for (const file of files || []) {
+    const key = file.name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(file);
+  }
+  return (plan.uploads || []).flatMap((local) => (byName.get(local.fileName.toLowerCase()) || [])
+    .filter((remote) => remote.sha1Checksum && remote.sha1Checksum.toLowerCase() !== local.sha1.toLowerCase())
+    .map((remote) => ({ local, remote })));
+}
+
+function localFileId(sha1Value) {
+  return -parseInt(String(sha1Value).slice(0, 7), 16);
+}
+
+async function resolveVersionConflicts(plan, directory, connection, resolveConflict, log) {
+  const conflicts = findVersionConflicts(plan, connection?.files);
+  for (const conflict of conflicts) {
+    const choice = await resolveConflict(conflict);
+    if (!choice) throw new Error('Résolution des versions annulée.');
+    if (choice === 'local') {
+      if (!connection.token || !connection.write) throw new Error('Connecte un compte Google avec le droit de suppression pour remplacer la version Drive.');
+      if (conflict.remote.capabilities?.canDelete === false) throw new Error('La version Drive ne peut pas être supprimée avec ce compte.');
+      await auth.deleteFile(conflict.remote, connection.token);
+      connection.files = connection.files.filter((file) => file.id !== conflict.remote.id);
+      log(`Version Drive supprimée : ${conflict.remote.name} (${conflict.remote.sha1Checksum})`);
+      continue;
+    }
+    if (!conflict.remote.authenticated || !connection.token) throw new Error('La version Drive sélectionnée nécessite un compte Google connecté.');
+    const entry = plan.list.mods.find((mod) => String(mod.fileID) === String(conflict.local.fileID));
+    if (!entry) continue;
+    const sha1Value = conflict.remote.sha1Checksum.toLowerCase();
+    const targetName = conflict.remote.name;
+    const target = path.join(directory, String(localFileId(sha1Value)) + '.jar');
+    await downloadJar(conflict.remote, directory, connection.token, path.basename(target));
+    await fs.promises.rm(conflict.local.path, { force: true });
+    entry.fileID = localFileId(sha1Value);
+    entry.fileName = targetName;
+    entry.sha1 = sha1Value;
+    entry.driveId = conflict.remote.id;
+    entry.driveImported = true;
+    delete entry.drivePending;
+    plan.uploads = plan.uploads.filter((file) => file !== conflict.local);
+    log(`Version locale remplacée par Google Drive : ${targetName} (${sha1Value})`);
+  }
+  return conflicts.length;
+}
+
 async function uploadLocalJars(plan, directory, connection, log, progress = () => {}) {
   const files = connection?.files || [];
   const entries = new Map(plan.list.mods.map((mod) => [String(mod.fileID), mod]));
@@ -79,17 +128,21 @@ async function uploadLocalJars(plan, directory, connection, log, progress = () =
   return { uploaded, present, failed };
 }
 
-async function transferPlan(plan, directory, config, secrets, log) {
+async function transferPlan(plan, directory, config, secrets, log, resolveConflict = null) {
   const missing = (plan.missing || []).filter((mod) => mod.folder === 'mods' && mod.fileName.toLowerCase().endsWith('.jar'));
   const uploads = plan.uploads || [];
   plan.reasons = (plan.missing || []).filter((mod) => !missing.includes(mod))
     .map((mod) => ({ fileID: mod.fileID, reason: 'Fichier indisponible à la source officielle.' }));
-  if (!missing.length && !uploads.length) return { downloaded: 0, uploaded: 0, pending: 0 };
+  if (!missing.length && !uploads.length) return { downloaded: 0, uploaded: 0, pending: 0, conflicts: 0 };
   let connection;
   let error;
   try { connection = await openFolder(config, secrets); }
   catch (e) { error = e.message; log('Google Drive : ' + error); }
   const files = connection?.files || [];
+  let conflicts = 0;
+  if (connection && resolveConflict && uploads.length) {
+    conflicts = await resolveVersionConflicts(plan, directory, connection, resolveConflict, log);
+  }
   const byID = new Map(plan.list.mods.map((mod) => [String(mod.fileID), mod]));
   let downloaded = 0;
   for (const mod of missing) {
@@ -125,7 +178,7 @@ async function transferPlan(plan, directory, config, secrets, log) {
     }
   }
   const sent = await uploadLocalJars(plan, directory, connection, log);
-  return { downloaded, uploaded: sent.uploaded, pending: sent.failed };
+  return { downloaded, uploaded: sent.uploaded, pending: sent.failed, conflicts };
 }
 
-module.exports = { openFolder, downloadJar, transferPlan, uploadLocalJars, findSharedJar };
+module.exports = { openFolder, downloadJar, transferPlan, uploadLocalJars, findSharedJar, findVersionConflicts };

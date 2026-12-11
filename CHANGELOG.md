@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- Détecte les versions locales et Google Drive différentes d’un même JAR et permet de choisir celle à conserver.
+- Demande une confirmation avant de supprimer la version Google Drive ou la copie locale perdante.
+
 ## 0.12.1
 
 - Place le nettoyage des configurations dans le menu « Plus » du tableau de bord.

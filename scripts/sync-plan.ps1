@@ -111,7 +111,7 @@ if ($Action -ne 'Upload') {
     }
     $missing = @($missing | Where-Object { -not (Test-AddonCached $_) })
 }
-$uploads = @(foreach ($m in $list.mods | Where-Object { $_.projectID -lt 0 -and $_.folder -eq 'mods' -and ($Action -eq 'Upload' -or ($_.drivePending -and -not $_.driveId)) }) {
+$uploads = @(foreach ($m in $list.mods | Where-Object { $_.projectID -lt 0 -and $_.folder -eq 'mods' }) {
     $jar = Find-Jar (Join-Path $Instance 'mods') $m.fileName
     if ($jar -and $m.sha1 -and (Get-Sha1 $jar) -eq $m.sha1) {
         [ordered]@{ fileID = $m.fileID; fileName = $m.fileName; sha1 = $m.sha1; path = $jar; bytes = ([IO.FileInfo]$jar).Length }
