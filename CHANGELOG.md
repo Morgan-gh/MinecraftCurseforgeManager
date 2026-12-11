@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- Compare aussi les JAR des dossiers Drive publics en calculant leur empreinte avant de proposer un choix.
+
 ## 0.13.0
 
 - Détecte les versions locales et Google Drive différentes d’un même JAR et permet de choisir celle à conserver.

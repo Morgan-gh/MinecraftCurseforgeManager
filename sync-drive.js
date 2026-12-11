@@ -49,12 +49,36 @@ function findVersionConflicts(plan, files) {
     .map((remote) => ({ local, remote })));
 }
 
+async function findDriveVersionConflicts(plan, files, directory, token) {
+  const candidates = [];
+  const byName = new Map();
+  for (const file of files || []) {
+    const key = file.name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(file);
+  }
+  for (const local of plan.uploads || []) {
+    for (const remote of byName.get(local.fileName.toLowerCase()) || []) {
+      if (!remote.sha1Checksum) {
+        const probe = path.join(directory, '.drive-conflict-' + crypto.createHash('sha1').update(remote.name + (remote.id || remote.source || '')).digest('hex') + '.jar');
+        try {
+          await downloadJar(remote, directory, token, path.basename(probe));
+          remote.sha1Checksum = await sha1(probe);
+        } catch { continue; }
+        finally { await fs.promises.rm(probe, { force: true }); }
+      }
+      if (remote.sha1Checksum.toLowerCase() !== local.sha1.toLowerCase()) candidates.push({ local, remote });
+    }
+  }
+  return candidates;
+}
+
 function localFileId(sha1Value) {
   return -parseInt(String(sha1Value).slice(0, 7), 16);
 }
 
 async function resolveVersionConflicts(plan, directory, connection, resolveConflict, log) {
-  const conflicts = findVersionConflicts(plan, connection?.files);
+  const conflicts = await findDriveVersionConflicts(plan, connection?.files, directory, connection?.token);
   for (const conflict of conflicts) {
     const choice = await resolveConflict(conflict);
     if (!choice) throw new Error('Résolution des versions annulée.');
@@ -181,4 +205,4 @@ async function transferPlan(plan, directory, config, secrets, log, resolveConfli
   return { downloaded, uploaded: sent.uploaded, pending: sent.failed, conflicts };
 }
 
-module.exports = { openFolder, downloadJar, transferPlan, uploadLocalJars, findSharedJar, findVersionConflicts };
+module.exports = { openFolder, downloadJar, transferPlan, uploadLocalJars, findSharedJar, findVersionConflicts, findDriveVersionConflicts };

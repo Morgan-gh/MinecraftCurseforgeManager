@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -6,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { checkDrivePage, checkLocalFolder, parseDriveFolderLink, readConfig, writeConfig } = require('./shared-mods');
 const { listSharedJars, readPublicFolderEntries, stageJar } = require('./shared-mods');
-const { findVersionConflicts } = require('./sync-drive');
+const { findVersionConflicts, findDriveVersionConflicts } = require('./sync-drive');
 
 test('repere deux versions d’un même JAR entre le profil et Drive', () => {
   const plan = { uploads: [{ fileID: -1, fileName: 'example.jar', sha1: 'a'.repeat(40), path: 'C:/profile/mods/example.jar' }] };
@@ -17,6 +18,22 @@ test('repere deux versions d’un même JAR entre le profil et Drive', () => {
   assert.equal(conflicts.length, 1);
   assert.equal(conflicts[0].remote.id, 'drive-1');
   assert.equal(conflicts[0].local.path, 'C:/profile/mods/example.jar');
+});
+
+test('calcule l’empreinte des fichiers Drive publics avant de comparer', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'drive-conflict-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const local = path.join(dir, 'example.jar');
+  const remote = path.join(dir, 'remote.jar');
+  await writeFile(local, 'local');
+  await writeFile(remote, 'drive');
+  const localSha = crypto.createHash('sha1').update('local').digest('hex');
+  const conflicts = await findDriveVersionConflicts(
+    { uploads: [{ fileID: -1, fileName: 'example.jar', sha1: localSha, path: local }] },
+    [{ name: 'example.jar', source: remote }], dir, null,
+  );
+  assert.equal(conflicts.length, 1);
+  assert.match(conflicts[0].remote.sha1Checksum, /^[\da-f]{40}$/);
 });
 
 test('accepte les liens de dossiers Drive et conserve la clé de partage', () => {
