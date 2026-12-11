@@ -116,7 +116,10 @@ $mods = @(foreach ($m in Sort-ByName $list.mods) {
                 elseif (Find-Jar (Join-Path $Instance $m.folder) $m.fileName) { $null }
                 else { 'Fichier absent de ce profil. Lance Synchroniser pour verifier les sources.' })
             compat = (@($warn[$k] | Where-Object { $_ }) -join ' ; ')
-            icon = Get-ProfileModIcon $m
+            icon = $(
+                $icon = @(Get-ProfileModIcon $m) | Where-Object { $_ -is [string] } | Select-Object -First 1
+                if ($icon) { [string]$icon } else { $null }
+            )
             status = $status
             patch = $(if ($patches[$k]) { $patches[$k].dir } else { $null })  # sans else, PowerShell 5.1 ecrit {} au lieu de null
             files = @(if ($by[$k]) { Get-FileEntries @($by[$k]) $m })

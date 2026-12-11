@@ -86,6 +86,12 @@ function isJarName(name) {
     && !/^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])\./i.test(name);
 }
 
+function isPackFileName(name) {
+  return /^.{1,235}\.(?:jar|zip)$/i.test(name)
+    && !/[<>:"/\\|?*\x00-\x1f]/.test(name)
+    && !/^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])\./i.test(name);
+}
+
 function decodeHtml(text) {
   const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
   return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity) => {
@@ -201,7 +207,7 @@ async function listSharedJars(config, modsDir) {
 }
 
 async function stageJar(file, directory, targetName = file.name) {
-  if (!isJarName(file.name) || !isJarName(targetName)) throw new Error('Nom de mod invalide.');
+  if (!isPackFileName(file.name) || !isPackFileName(targetName)) throw new Error('Nom de mod invalide.');
   const target = path.join(directory, targetName);
   if (file.source) {
     await fs.copyFile(file.source, target, require('fs').constants.COPYFILE_EXCL);
@@ -225,5 +231,5 @@ async function stageJar(file, directory, targetName = file.name) {
 
 module.exports = {
   parseDriveFolderLink, checkDrivePage, checkLocalFolder, readConfig, writeConfig,
-  readPublicFolderEntries, listSharedJars, stageJar, isJarName,
+  readPublicFolderEntries, listSharedJars, stageJar, isJarName, isPackFileName,
 };

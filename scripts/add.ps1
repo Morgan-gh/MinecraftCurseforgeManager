@@ -25,12 +25,23 @@ if ($upd) {
         }) + @($new | Where-Object { $upd -notcontains $_ })
     Write-Utf8NoBom $ModsJson ($list | ConvertTo-Json -Depth 5)  # comme mp export : les lignes // disparaissent
 } else {
-    # Insere avant le ] final plutot que reecrire le fichier : les lignes // (mods retires) restent
+    # Insere avant le ] final plutot que reecrire le fichier : les lignes // (mods retires) restent.
     $text = [IO.File]::ReadAllText($ModsJson)
     $end = $text.LastIndexOf(']')
-    $json = ($new | ForEach-Object { [pscustomobject]$_ | ConvertTo-Json -Depth 3 }) -join ",`n"
+    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $before = $text.Substring(0, $end)
+    $opening = @([regex]::Matches($before, '(?m)^([ \t]*)\{\s*$')) | Select-Object -Last 1
+    if ($opening) { $objectIndent = $opening.Groups[1].Value }
+    else {
+        $array = [regex]::Match($before, '(?m)^([ \t]*)"mods"\s*:\s*\[\s*$')
+        $objectIndent = if ($array.Success) { $array.Groups[1].Value + (' ' * 4) } else { '    ' }
+    }
+    $json = ($new | ForEach-Object {
+        $fragment = ([pscustomobject]$_ | ConvertTo-Json -Depth 5) -split '\r?\n'
+        ($fragment | ForEach-Object { $objectIndent + $_ }) -join $nl
+    }) -join ($nl + $objectIndent.Substring(0, [Math]::Max(0, $objectIndent.Length - 4)) + ',')
     $sep = if (@($list.mods).Count) { ',' } else { '' }
-    Write-Utf8NoBom $ModsJson ($text.Substring(0, $end).TrimEnd() + "$sep`n$json`n" + $text.Substring($end))
+    Write-Utf8NoBom $ModsJson ($before.TrimEnd() + $sep + $nl + $json + $nl + $text.Substring($end))
 }
 Write-ModsDoc
 Register-ProfileAddons $Instance $new  # visibles dans la liste du modpack de l'app CurseForge
@@ -43,6 +54,6 @@ foreach ($n in $new) {
     $from = if ($n.projectID -gt 0) { 'CurseForge' } elseif ($n.url) { 'Modrinth' } else { 'local' }
     if ($e.compat) { Write-Host "! $($n.name) ajoute ($from), mais probablement incompatible : $($e.compat)" -ForegroundColor Yellow }
     else { Write-Host "+ $($n.name) ajoute ($from), compatible" -ForegroundColor Green }
-    if ($from -eq 'local' -and -not $FromDrive) { Write-Host "! $($n.name) : depose le jar original dans le dossier de synchronisation, ou ajoute une URL de telechargement dans mods.json." -ForegroundColor Yellow }
+    if ($from -eq 'local' -and -not $FromDrive) { Write-Host "! $($n.name) : depose le fichier original dans le dossier de synchronisation, ou ajoute une URL de telechargement dans mods.json." -ForegroundColor Yellow }
 }
 Write-Host 'mods.json mis a jour (pas encore commite).'

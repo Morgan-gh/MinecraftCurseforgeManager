@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- Ajoute correctement les mods et shaderpacks locaux dans `mods.json` avec l’indentation du fichier existant.
+- Corrige le plantage de la barre latérale provoqué par une icône vide générée pour un mod sans icône.
+- Le bouton d’ajout accepte maintenant les JAR de mods et les ZIP de shaderpacks.
+
 ## 0.13.1
 
 - Compare aussi les JAR des dossiers Drive publics en calculant leur empreinte avant de proposer un choix.

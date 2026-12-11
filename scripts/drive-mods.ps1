@@ -23,33 +23,35 @@ if ($item) {
 }
 
 $added = [Collections.Generic.List[string]]::new()
-foreach ($file in Get-ChildItem -LiteralPath $Source -File -Filter '*.jar' | Sort-Object Name) {
+foreach ($file in Get-ChildItem -LiteralPath $Source -File | Where-Object { $_.Extension -in '.jar', '.zip' } | Sort-Object Name) {
     if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-    if (Find-Jar $mods $file.Name) { Write-Host "Deja present : $($file.Name)"; continue }
-    try { $facts = Read-JarFacts $file.FullName 'mods' }
+    $folder = if ($file.Extension -ieq '.jar') { 'mods' } else { 'shaderpacks' }
+    $targetDir = Join-Path $Instance $folder
+    if (Find-Jar $targetDir $file.Name) { Write-Host "Deja present : $($file.Name)"; continue }
+    try { $facts = if ($folder -eq 'mods') { Read-JarFacts $file.FullName 'mods' } else { @{ loaders = @(); ids = @(); name = $file.BaseName } } }
     catch { Write-Warning "$($file.Name) ignore : JAR illisible."; continue }
-    if (-not @($facts.loaders).Count) { Write-Warning "$($file.Name) ignore : aucun mod Minecraft reconnu."; continue }
+    if ($folder -eq 'mods' -and -not @($facts.loaders).Count) { Write-Warning "$($file.Name) ignore : aucun mod Minecraft reconnu."; continue }
     $conflict = @($facts.ids | Where-Object { $installed.ContainsKey($_) } | Select-Object -First 1)
     if ($conflict.Count) {
         Write-Warning "$($file.Name) ignore : le profil contient deja $($installed[$conflict[0]])."
         continue
     }
-    $why = Get-ModCompat $facts $pack
+    $why = if ($folder -eq 'mods') { Get-ModCompat $facts $pack } else { '' }
     if ($why) { Write-Warning "$($file.Name) ignore : $why."; continue }
 
-    [void][IO.Directory]::CreateDirectory($mods)
+    [void][IO.Directory]::CreateDirectory($targetDir)
     $name = $file.Name
-    if ($known[$name] -and -not $known[$name].enabled) { $name += '.disabled' }
-    $part = Join-Path $mods (".mp-drive-" + [guid]::NewGuid().ToString('N') + '.tmp')
+    if ($folder -eq 'mods' -and $known[$name] -and -not $known[$name].enabled) { $name += '.disabled' }
+    $part = Join-Path $targetDir (".mp-drive-" + [guid]::NewGuid().ToString('N') + '.tmp')
     try {
         [IO.File]::Copy($file.FullName, $part)
-        if (Find-Jar $mods $file.Name) { continue }
-        [IO.File]::Move($part, (Join-Path $mods $name))
+        if (Find-Jar $targetDir $file.Name) { continue }
+        [IO.File]::Move($part, (Join-Path $targetDir $name))
     } finally { [IO.File]::Delete($part) }
     foreach ($id in $facts.ids) { $installed[$id] = $name }
     Write-Host "+ $name"
     $added.Add($file.Name)
 }
-Write-Host "$($added.Count) mod(s) ajoute(s)."
+Write-Host "$($added.Count) fichier(s) ajoute(s)."
 if ($added.Count) { & "$PSScriptRoot\add.ps1" -Instance $Instance -FileNames $added.ToArray() -FromDrive:(-not $Local) }
 exit 0

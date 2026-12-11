@@ -5,8 +5,15 @@ const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { checkDrivePage, checkLocalFolder, parseDriveFolderLink, readConfig, writeConfig } = require('./shared-mods');
+const { checkDrivePage, checkLocalFolder, parseDriveFolderLink, readConfig, writeConfig, isPackFileName } = require('./shared-mods');
 const { listSharedJars, readPublicFolderEntries, stageJar } = require('./shared-mods');
+
+test('accepte les JAR de mods et les ZIP de shaderpacks', () => {
+  assert.equal(isPackFileName('example.jar'), true);
+  assert.equal(isPackFileName('shader.zip'), true);
+  assert.equal(isPackFileName('../shader.zip'), false);
+  assert.equal(isPackFileName('config.json'), false);
+});
 const { findVersionConflicts, findDriveVersionConflicts } = require('./sync-drive');
 
 test('repere deux versions d’un même JAR entre le profil et Drive', () => {

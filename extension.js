@@ -73,7 +73,7 @@ function syncSidebar() {
     missing: mod.missing || '',
     configCount: mod.configFiles?.length || 0,
     fileCount: (mod.configFiles?.length || 0) + (mod.files?.length || 0),
-    icon: mod.icon ? sidebarView.webview.asWebviewUri(vscode.Uri.file(mod.icon)).toString() : '',
+    icon: typeof mod.icon === 'string' && mod.icon ? sidebarView.webview.asWebviewUri(vscode.Uri.file(mod.icon)).toString() : '',
     search: [mod.name, mod.fileName, mod.projectID, ...(mod.ids || [])].join(' ').toLowerCase(),
     group,
   });
@@ -108,7 +108,7 @@ function pushLogs(text) {
 function dashboardIndex() {
   if (!index || !dashboardPanel) return index;
   const web = dashboardPanel.webview;
-  return { ...index, mods: index.mods.map((m) => (m.icon ? { ...m, iconUri: web.asWebviewUri(vscode.Uri.file(m.icon)).toString() } : m)) };
+  return { ...index, mods: index.mods.map((m) => (typeof m.icon === 'string' && m.icon ? { ...m, iconUri: web.asWebviewUri(vscode.Uri.file(m.icon)).toString() } : m)) };
 }
 
 function buildDashboardPayload() {
@@ -186,6 +186,7 @@ function load() {
 
 // Jar pose a la main dans mods/ du profil : mp add l'ajoute a mods.json et dit s'il est compatible
 let modsWatcher = null;
+let packWatcher = null;
 let modsDir = null;
 let addTimer = null;
 let adding = false;
@@ -196,8 +197,10 @@ function watchProfileMods() {
   if (dir === modsDir) return;
   clearTimeout(addTimer);
   if (modsWatcher) modsWatcher.dispose();
+  if (packWatcher) packWatcher.dispose();
   modsDir = dir;
   modsWatcher = null;
+  packWatcher = null;
   if (!dir || !fs.existsSync(dir)) return;
   modsWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), '*.jar'));
   // 3 s : le temps que la copie finisse et que l'app CurseForge note le mod (sinon il serait pris pour un jar local)
@@ -206,6 +209,15 @@ function watchProfileMods() {
     clearTimeout(addTimer);
     addTimer = setTimeout(addDroppedMods, 3000);
   });
+  const packsDir = index && index.pack && index.pack.profile ? path.join(index.pack.profile, 'shaderpacks') : null;
+  if (packsDir && fs.existsSync(packsDir)) {
+    packWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(packsDir), '*.zip'));
+    packWatcher.onDidCreate(() => {
+      if (importingDriveMods || syncing) return;
+      clearTimeout(addTimer);
+      addTimer = setTimeout(addDroppedMods, 3000);
+    });
+  }
 }
 async function addDroppedMods() {
   if (adding) { addAgain = true; return; }
@@ -1092,8 +1104,8 @@ async function uploadMissingLocalMods(config, webview) {
 async function addLocalMod() {
   const instance = index?.pack?.profile;
   if (!instance || syncing || importingDriveMods || adding || busyTitle) return;
-  const selected = await vscode.window.showOpenDialog({ canSelectMany: true, filters: { 'Mods Java': ['jar'] },
-    openLabel: 'Ajouter au profil', title: 'Choisis les JAR à ajouter au profil CurseForge' });
+  const selected = await vscode.window.showOpenDialog({ canSelectMany: true, filters: { 'Mods et shaderpacks': ['jar', 'zip'] },
+    openLabel: 'Ajouter au profil', title: 'Choisis les mods ou shaderpacks à ajouter au profil CurseForge' });
   if (!selected?.length || syncing || busyTitle || !samePath(index?.pack?.profile, instance)) return;
   const staging = await fs.promises.mkdtemp(path.join(repo, '.mp', 'local-jars-'));
   importingDriveMods = true;
@@ -1458,7 +1470,10 @@ function activate(context) {
   const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.join(repo, '.mp')), 'index.json'));
   w.onDidChange(load);
   w.onDidCreate(load);
-  context.subscriptions.push(w, out, statusBar, { dispose: () => modsWatcher && modsWatcher.dispose() });
+  context.subscriptions.push(w, out, statusBar, { dispose: () => {
+    if (modsWatcher) modsWatcher.dispose();
+    if (packWatcher) packWatcher.dispose();
+  } });
 
   load();
   if (!index) refresh();

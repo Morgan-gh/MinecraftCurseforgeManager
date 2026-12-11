@@ -20,7 +20,7 @@ test('charge les configurations sans JAR en gardant la détection du dossier dev
   fs.mkdirSync(dev, { recursive: true });
   fs.mkdirSync(path.join(repo, '.mp'));
   fs.writeFileSync(path.join(repo, 'mods.json'), '{"minecraft":"1.20.1","modLoader":"fabric-0.18.1-1.20.1","mods":[]}');
-  const missing = { projectID: -1, name: 'config-test', folder: 'mods', source: 'config', missing: 'JAR introuvable' };
+  const missing = { projectID: -1, name: 'config-test', folder: 'mods', source: 'config', missing: 'JAR introuvable', icon: {} };
   fs.writeFileSync(path.join(repo, '.mp', 'index.json'), JSON.stringify({
     pack: { name: 'Pack de test' },
     mods: [missing, { projectID: 1, name: 'Test', folder: 'mods', patchName: '1-test' }],
@@ -56,6 +56,29 @@ test('charge les configurations sans JAR en gardant la détection du dossier dev
     onDidDispose() {},
   });
   assert.equal(state.mods.find((mod) => mod.id === -1).missing, missing.missing);
+  assert.equal(state.mods.find((mod) => mod.id === -1).icon, '');
+});
+
+test('ignore une icône mal formée dans un index existant', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'modpack-extension-icon-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(repo, '.mp'));
+  fs.writeFileSync(path.join(repo, 'mods.json'), '{"minecraft":"1.20.1","modLoader":"fabric-0.18.1-1.20.1","mods":[]}');
+  fs.writeFileSync(path.join(repo, '.mp', 'index.json'), JSON.stringify({
+    pack: { name: 'Pack de test' },
+    mods: [{ projectID: 1, name: 'Test', folder: 'mods', fileName: 'test.jar', enabled: true, icon: {} }],
+  }));
+  const messages = [];
+  const vscode = {
+    workspace: { workspaceFolders: [{ uri: { fsPath: repo } }], createFileSystemWatcher: () => ({ onDidChange() {}, onDidCreate() {} }) },
+    commands: { executeCommand() {}, registerCommand() {} },
+    window: { createOutputChannel() {}, createStatusBarItem: () => ({ show() {} }), registerWebviewViewProvider: () => {} },
+    Uri: { file: (fsPath) => ({ fsPath }), joinPath: () => ({}) },
+    RelativePattern: class {}, StatusBarAlignment: { Left: 1 },
+  };
+  const context = loadExtension(vscode);
+  context.module.exports.activate({ subscriptions: [] });
+  assert.equal(messages.length, 0);
 });
 
 test('Oui pour tous valide les retraits restants et respecte les refus précédents', async () => {

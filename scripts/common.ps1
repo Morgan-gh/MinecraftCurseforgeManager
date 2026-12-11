@@ -769,29 +769,32 @@ function Get-LocalId($Text) { 0 - [Convert]::ToInt32((Get-BytesHash ([Text.Encod
 # Jars poses a la main dans mods/ du profil et absents de $Mods, au format de mods.json.
 # Infos de CurseForge si l'app le connait, sinon de Modrinth (avec lien de telechargement), sinon du jar seul (url = $null : ce PC seulement).
 function Get-UnlistedMods($Instance, $Mods, [string[]]$FileNames) {
-    $dir = Join-Path $Instance 'mods'
-    if (-not [IO.Directory]::Exists($dir)) { return }
-    $known = @{}; foreach ($m in $Mods) { $known[$m.fileName] = $true }
-    $cf = @{}; foreach ($o in Get-InstanceMods $Instance) { $cf[$o.fileName] = $o }
-    foreach ($jar in [IO.Directory]::GetFiles($dir)) {
+    $known = @{}; foreach ($m in $Mods) { $known["$($m.folder)|$($m.fileName)".ToLowerInvariant()] = $true }
+    $cf = @{}; foreach ($o in Get-InstanceMods $Instance) { $cf["$($o.folder)|$($o.fileName)".ToLowerInvariant()] = $o }
+    foreach ($folder in 'mods', 'shaderpacks', 'resourcepacks', 'datapacks') {
+        $dir = Join-Path $Instance $folder
+        if (-not [IO.Directory]::Exists($dir)) { continue }
+        foreach ($jar in [IO.Directory]::GetFiles($dir)) {
         $file = [IO.Path]::GetFileName($jar) -replace '\.disabled$'
-        if ($file -notmatch '\.jar$' -or $known[$file] -or ($FileNames -and $file -notin $FileNames)) { continue }
-        $known[$file] = $true
-        if ($cf[$file]) { $cf[$file]; continue }
+        $valid = if ($folder -eq 'mods') { $file -match '\.jar$' } else { $file -match '\.zip$' }
+        if (-not $valid -or $known["$folder|$file".ToLowerInvariant()] -or ($FileNames -and $file -notin $FileNames)) { continue }
+        $known["$folder|$file".ToLowerInvariant()] = $true
+        if ($cf["$folder|$file".ToLowerInvariant()]) { $cf["$folder|$file".ToLowerInvariant()]; continue }
         $sha = Get-Sha1 $jar
-        $fa = Read-JarFacts $jar 'mods'
+        $fa = if ($folder -eq 'mods') { Read-JarFacts $jar 'mods' } else { @{ ids = @(); name = ''; loaders = @() } }
         $mr = Find-ModrinthFile $sha
         $id = @($fa.ids)[0]
         [ordered]@{
-            name      = $(if ($mr.name) { $mr.name } elseif ($fa.name) { $fa.name } else { $file -replace '\.jar$' })
-            projectID = Get-LocalId $(if ($id) { $id } else { $file })  # par modId : garde ses reglages (side, patch) quand on change de version
+            name      = $(if ($mr.name) { $mr.name } elseif ($fa.name) { $fa.name } else { $file -replace '\.(jar|zip)$' })
+            projectID = Get-LocalId $(if ($id) { $id } else { "$folder`:$file" })  # par modId : garde ses reglages (side, patch) quand on change de version
             fileID    = Get-LocalId $sha
             fileName  = $file
-            folder    = 'mods'
+            folder    = $folder
             enabled   = -not $jar.EndsWith('.disabled')
             sha1      = $sha
             page      = $mr.page
             url       = $mr.url
+        }
         }
     }
 }
