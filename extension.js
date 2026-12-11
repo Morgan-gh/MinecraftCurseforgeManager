@@ -13,7 +13,7 @@ const syncDrive = require('./sync-drive');
 
 const MAX_LOG_LINES = 350;
 
-let repo = null; // dossier du repo (celui qui contient mp.cmd)
+let repo = null; // dossier du modpack (celui qui contient mods.json)
 let folder = null; // dossier ouvert dans VS Code (le repo, ou dev/<mod>)
 let index = null;
 let current = null; // mod dont le dossier dev/ est ouvert
@@ -39,9 +39,13 @@ function findRepo() {
   for (const f of vscode.workspace.workspaceFolders || []) {
     let d = f.uri.fsPath;
     for (let i = 0; i < 6; i++) {
-      if (fs.existsSync(path.join(d, 'mp.cmd')) && fs.existsSync(path.join(d, 'mods.json'))) {
-        return { repo: d, folder: f.uri.fsPath };
-      }
+      try {
+        const text = fs.readFileSync(path.join(d, 'mods.json'), 'utf8');
+        const pack = JSON.parse(text.replace(/^\uFEFF/, '').replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*\])/g, '$1'));
+        if (typeof pack?.minecraft === 'string' && typeof pack.modLoader === 'string' && Array.isArray(pack.mods)) {
+          return { repo: d, folder: f.uri.fsPath };
+        }
+      } catch { /* Ce dossier ne contient pas de liste de mods valide. */ }
       const up = path.dirname(d);
       if (up === d) break;
       d = up;
@@ -165,7 +169,8 @@ function load() {
     index = null;
   }
   current = index
-    ? index.mods.find((m) => samePath(m.devDir, folder) || samePath(path.join(repo, 'dev', m.patchName), folder)) || null
+    ? index.mods.find((m) => samePath(m.devDir, folder) ||
+        (m.patchName && samePath(path.join(repo, 'dev', m.patchName), folder))) || null
     : null;
   if (current && !selectedModId) selectedModId = current.projectID;
   if (selectedModId && !selectedModIds.length) selectedModIds = [selectedModId];
@@ -280,6 +285,13 @@ function hasDirtyGit() {
   }
 }
 
+function spawnMp(script, args) {
+  return cp.spawn('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'scripts', 'run.ps1'),
+    '-RepoRoot', repo, script, ...args,
+  ], { cwd: repo });
+}
+
 // Lance `mp <script> <args>` en arriere-plan, sortie dans Sortie > CurseForge Mod Manager et dans la console du tableau de bord
 function runMp(script, args = [], title = `mp ${script}`) {
   const header = `> mp ${script} ${args.join(' ')}`.trim();
@@ -292,11 +304,7 @@ function runMp(script, args = [], title = `mp ${script}`) {
   return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () => new Promise((resolve) => {
     let stdoutAcc = '';
     let stderrAcc = '';
-    const p = cp.spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(repo, 'scripts', 'run.ps1'), script, ...args],
-      { cwd: repo }
-    );
+    const p = spawnMp(script, args);
     p.stdout.on('data', (d) => {
       const s = d.toString();
       stdoutAcc += s;
@@ -339,11 +347,7 @@ function runMpCapture(script, args = [], title = `mp ${script}`) {
   return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () => new Promise((resolve) => {
     const chunks = [];
     const errChunks = [];
-    const p = cp.spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(repo, 'scripts', 'run.ps1'), script, ...args],
-      { cwd: repo }
-    );
+    const p = spawnMp(script, args);
     p.stdout.on('data', (d) => chunks.push(d.toString()));
     p.stderr.on('data', (d) => errChunks.push(d.toString()));
     p.on('error', (e) => resolve({ code: 1, stdout: '', stderr: String(e) }));
@@ -464,14 +468,71 @@ async function publishModList() {
   if (ahead || localChanges.trim()) await gitAsync(['push']);
 }
 
-async function syncWithConfirm() {
+async function confirmRemovals(items, describe) {
+  const approved = [];
+  for (const [i, item] of items.entries()) {
+    const { message, detail } = describe(item);
+    const remaining = items.length - i;
+    const options = remaining > 1 ? ['Oui', 'Oui pour tous', 'Non'] : ['Oui', 'Non'];
+    const choice = await vscode.window.showWarningMessage(message, {
+      modal: true,
+      detail: remaining > 1 ? `${detail}\n\n« Oui pour tous » valide les ${remaining} éléments restants.` : detail,
+    }, ...options);
+    if (!choice) return null;
+    if (choice === 'Oui') approved.push(item.name);
+    if (choice === 'Oui pour tous') return approved.concat(items.slice(i).map((next) => next.name));
+  }
+  return approved;
+}
+
+async function cleanConfigs() {
+  const instance = index?.pack?.profile;
+  if (!instance || syncing || busyTitle || adding || importingDriveMods) return;
+  syncing = true;
+  let staging;
+  try {
+    clearTimeout(addTimer);
+    const mp = path.join(repo, '.mp');
+    await fs.promises.mkdir(mp, { recursive: true });
+    staging = await fs.promises.mkdtemp(path.join(mp, 'clean-'));
+    const args = ['-Instance', instance, '-Work', staging];
+    if (await runMp('clean', ['-Action', 'Scan', ...args], 'Recherche des configurations orphelines…')) return;
+    const planFile = path.join(staging, 'clean.json');
+    const plan = JSON.parse(await fs.promises.readFile(planFile, 'utf8'));
+    if (!plan.groups.length) {
+      vscode.window.showInformationMessage('Aucune configuration orpheline détectée.');
+      return;
+    }
+    const display = (file) => `${file.area === 'profile' ? 'Profil' : 'overrides'}/${file.rel}`;
+    for (const group of plan.groups) out.appendLine(`${group.name}\n${group.files.map(display).join('\n')}`);
+    out.show(true);
+    plan.approved = await confirmRemovals(plan.groups, (group) => ({
+      message: `Retirer les configurations sans mod associé pour « ${group.name} » ?`,
+      detail: group.files.map(display).join('\n') + '\n\nLes fichiers seront sauvegardés dans config-removed/. La liste complète est dans la sortie CurseForge Mod Manager.',
+    }));
+    if (!plan.approved?.length) return;
+    if (!samePath(index?.pack?.profile, instance)) throw new Error('Le profil actif a changé depuis la vérification.');
+    await fs.promises.writeFile(planFile, JSON.stringify(plan), 'utf8');
+    if (await runAndRefresh('clean', ['-Action', 'Apply', ...args], 'Nettoyage des configurations…')) return;
+    const result = JSON.parse(await fs.promises.readFile(planFile, 'utf8'));
+    vscode.window.showInformationMessage(`${result.moved} fichier(s) retiré(s). Les chemins des sauvegardes figurent dans la sortie CurseForge Mod Manager.`);
+  } catch (error) {
+    out.appendLine(error.stack || error.message);
+    vscode.window.showErrorMessage('Nettoyage : ' + error.message);
+  } finally {
+    syncing = false;
+    if (staging) await fs.promises.rm(staging, { recursive: true, force: true }).catch((error) => out.appendLine(error.message));
+  }
+}
+
+async function syncWithConfirm(withGit = true) {
   if (syncing || busyTitle || adding || importingDriveMods || !index?.pack?.profile) return;
-  const pick = await vscode.window.showQuickPick([
+  const pick = withGit ? await vscode.window.showQuickPick([
     { label: 'Local', detail: 'Applique le fichier mods.json local, ajoute les nouveaux JAR et publie la liste sur GitHub.', source: 'local' },
     { label: 'GitHub', detail: 'Récupère la liste de la branche GitHub suivie et l’applique au profil.', source: 'github' },
     { label: 'CurseForge', detail: 'Prend la liste du profil CurseForge et la publie sur GitHub.', source: 'curseforge' },
-  ], { title: 'Synchroniser', placeHolder: 'Choisis la liste de mods à prendre en compte' });
-  if (!pick || syncing || busyTitle || adding || importingDriveMods) return;
+  ], { title: 'Synchroniser', placeHolder: 'Choisis la liste de mods à prendre en compte' }) : { source: 'local' };
+  if (!pick || syncing || busyTitle || adding || importingDriveMods || !index?.pack?.profile) return;
   const instance = index.pack.profile;
   let staging;
   let report;
@@ -481,11 +542,18 @@ async function syncWithConfirm() {
     const mp = path.join(repo, '.mp');
     await fs.promises.mkdir(mp, { recursive: true });
     staging = await fs.promises.mkdtemp(path.join(mp, 'sync-'));
-    const args = ['-Instance', instance, '-From', pick.source, '-Work', staging];
+    const args = ['-Instance', instance, '-From', pick.source, '-Work', staging, ...(withGit ? [] : ['-ExactList'])];
     const code = await runMp('sync-plan', ['-Action', 'Plan', ...args], 'Préparation de la liste des mods…');
     if (code) return;
     const planFile = path.join(staging, 'plan.json');
     const plan = JSON.parse(await fs.promises.readFile(planFile, 'utf8'));
+    if (plan.removals.length) out.appendLine('JAR à retirer du profil :\n' + plan.removals.map((mod) => mod.name).join('\n'));
+    plan.approvedRemovals = await confirmRemovals(plan.removals, (mod) => ({
+      message: `Retirer « ${mod.name} » du profil ?`,
+      detail: 'Le JAR sera déplacé dans mods-removed/. La liste complète est dans la sortie CurseForge Mod Manager.',
+    }));
+    if (!plan.approvedRemovals) return;
+    if (!samePath(index?.pack?.profile, instance)) throw new Error('Le profil actif a changé pendant la synchronisation.');
     let config;
     try { config = await sharedMods.readConfig(repo); } catch (error) { out.appendLine(error.message); }
     report = await vscode.window.withProgress({
@@ -495,7 +563,7 @@ async function syncWithConfirm() {
     await fs.promises.writeFile(planFile, JSON.stringify(plan), 'utf8');
     const applied = await runAndRefresh('sync-plan', ['-Action', 'Apply', ...args], 'Application de la liste au profil…');
     if (applied) return;
-    if (pick.source !== 'github') {
+    if (withGit && pick.source !== 'github') {
       try { await publishModList(); } catch (error) {
         vscode.window.showWarningMessage('Profil mis à jour. Publication GitHub non terminée : ' + (error.stderr?.trim() || error.message));
       }
@@ -504,6 +572,7 @@ async function syncWithConfirm() {
     if (report.pending) vscode.window.showWarningMessage(summary + ' ' + report.pending + ' envoi(s) en attente : vérifie les droits dans Google Drive.');
     else vscode.window.showInformationMessage(summary);
   } catch (error) {
+    out.appendLine(error.stack || error.message);
     vscode.window.showErrorMessage('Synchronisation : ' + error.message);
   } finally {
     syncing = false;
@@ -648,6 +717,7 @@ function openDashboard(selectProjectId, tab) {
       const map = {
         sync: 'modpack.sync',
         syncNoGit: 'modpack.syncNoGit',
+        clean: 'modpack.clean',
         export: 'modpack.export',
         test: 'modpack.test',
         launch: 'modpack.launch',
@@ -792,10 +862,6 @@ async function offerDriveMods(instance, { manual = false } = {}) {
   try {
     const config = await sharedMods.readConfig(repo);
     if (!config) return;
-    if (!fs.existsSync(path.join(repo, 'scripts', 'drive-mods.ps1'))) {
-      if (manual) vscode.window.showWarningMessage('Mets à jour les scripts mp du dépôt pour ajouter les mods Google Drive.');
-      return;
-    }
     const connection = await vscode.window.withProgress({
       location: vscode.ProgressLocation.Notification,
       title: 'Recherche des mods Google Drive absents du profil…',
@@ -858,8 +924,9 @@ async function offerDriveMods(instance, { manual = false } = {}) {
 }
 
 async function importProfile(instance, noGit, title) {
+  if (syncing || busyTitle || adding || importingDriveMods) return 1;
   const previous = index?.pack?.profile;
-  const code = await runAndRefresh('import', [instance, ...(noGit ? ['-NoGit'] : [])], title);
+  const code = await runAndRefresh('import', [instance, '-PreserveProfileFiles', ...(noGit ? ['-NoGit'] : [])], title);
   const active = index?.pack?.profile;
   if (!code && samePath(active, instance) && !samePath(active, previous)) await offerDriveMods(active);
   return code;
@@ -1070,8 +1137,9 @@ const commands = {
     if (m) openDashboard(m.projectID);
   },
   'modpack.refresh': refresh,
-  'modpack.sync': syncWithConfirm,
-  'modpack.syncNoGit': () => runAndRefresh('sync', ['-NoGit'], 'Application au profil CurseForge…'),
+  'modpack.sync': () => syncWithConfirm(),
+  'modpack.syncNoGit': () => syncWithConfirm(false),
+  'modpack.clean': cleanConfigs,
   'modpack.export': () => runAndRefresh('export', [], 'Export du profil CurseForge…'),
   'modpack.test': async () => {
     const code = await runMp('test', [], 'Test du modpack…');

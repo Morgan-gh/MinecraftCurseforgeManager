@@ -17,13 +17,13 @@ Gérez un modpack Minecraft CurseForge directement dans VS Code : inventaire des
 
 ## Prérequis
 
-L'extension accompagne un dépôt de modpack utilisant les scripts `mp` de [Minecraft-Serveur-Arcane-Sorcerer](https://github.com/Morgan-gh/Minecraft-Serveur-Arcane-Sorcerer). Le dossier ouvert doit contenir `mp.cmd`, `mods.json` et l'index `.mp/index.json` généré par `mp index`.
+Sur Windows, ouvrez un dépôt de modpack contenant un `mods.json` au format [Minecraft-Serveur-Arcane-Sorcerer](https://github.com/Morgan-gh/Minecraft-Serveur-Arcane-Sorcerer). L’extension fournit ses commandes PowerShell et génère l’index `.mp/index.json` à partir du dépôt et du profil CurseForge. La version installée de l’extension détermine quelles commandes sont utilisées dans VS Code.
 
 ## Utilisation
 
 1. Ouvrez le dossier du modpack dans VS Code.
 2. Cliquez sur l'icône **CurseForge Mod Manager** dans la barre d'activité.
-3. Lancez **Relire le modpack** si l'index n'existe pas encore.
+3. Lancez **Relire le modpack** pour actualiser la liste.
 4. Cliquez sur un mod dans la barre latérale pour l'inspecter, ou sur **Tableau de bord** à côté du nom du modpack pour retrouver toutes les commandes.
 
 Pour tester une série contiguë, cliquez sur le premier mod puis faites `Maj+clic` sur le dernier. `Ctrl+clic` ajoute ou retire un mod de la sélection.
@@ -51,6 +51,10 @@ Les JAR peuvent se trouver à la racine du dossier Drive ou dans son sous-dossie
 `mods/`. L'onglet affiche les imports et leurs configurations locales. Les
 fichiers introuvables restent visibles dans la liste avec le motif.
 
+Lorsqu’une synchronisation propose de retirer des JAR du profil, **Oui** déplace le JAR affiché dans `mods-removed/`. **Oui pour tous** valide les retraits restants.
+
+**Nettoyer les configs**, dans le tableau de bord, recherche les configurations dont le nom ne correspond à aucun mod connu. Après confirmation, les fichiers sélectionnés sont déplacés vers `config-removed/` dans le profil ou `.mp/config-removed/` dans le dépôt. La sortie CurseForge Mod Manager indique leur emplacement exact.
+
 **Envoyer les mods locaux** compare les empreintes des JAR du profil déjà
 présents sur Drive et propose les versions hors CurseForge à envoyer.
 
@@ -73,7 +77,7 @@ Ou téléchargez le fichier `.vsix` depuis la dernière [release GitHub](https:/
 ## Développement
 
 ```powershell
-node --test model.test.js shared-mods.test.js
+node --test
 ```
 
 Les problèmes et propositions sont suivis dans les [issues GitHub](https://github.com/Morgan-gh/MinecraftCurseforgeManager/issues).

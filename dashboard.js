@@ -749,6 +749,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
             <button id="test-selection" class="primary" data-mod-action="launchMods" \${busyAttr}>▶ Tester la sélection</button>
             <button class="ghost" data-cmd="sync" \${busyAttr}>Synchroniser</button>
             <button class="ghost" data-cmd="addLocal" \${busyAttr}>+ Ajouter un mod local</button>
+            <button class="ghost" data-cmd="clean" \${busyAttr}>Nettoyer les configs</button>
             <div class="menu-wrap">
               <button id="more-btn" class="ghost" type="button" aria-expanded="\${menuOpen}" aria-controls="more-menu">Plus ▾</button>
               <div id="more-menu" class="menu-popover \${menuOpen ? '' : 'hidden'}">
@@ -1382,7 +1383,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           menuOpen = false;
           document.getElementById('more-menu')?.classList.add('hidden');
           document.getElementById('more-btn')?.setAttribute('aria-expanded', 'false');
-          if (['test', 'sync', 'syncNoGit', 'pack', 'import', 'reapplyAll'].includes(target.dataset.cmd)) {
+          if (['test', 'sync', 'syncNoGit', 'clean', 'pack', 'import', 'reapplyAll'].includes(target.dataset.cmd)) {
             consoleOpen = true;
           }
           vscode.postMessage({ type: 'run', name: target.dataset.cmd });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- Corrige le rechargement de la liste des mods après synchronisation lorsqu’une configuration n’a pas de JAR associé.
+- Embarque les commandes PowerShell dans l’extension pour les utiliser avec un dépôt de modpack compatible, quelle que soit la version de ses scripts `mp`.
+- Transmet les options de commande comme `-Instance` lors de l’ajout de JAR et de la synchronisation.
+- Ajoute un nettoyage manuel des configurations orphelines avec aperçu et sauvegarde des fichiers retirés.
+- Demande confirmation avant de retirer des JAR lors d’une synchronisation depuis VS Code.
+
 ## 0.11.0
 
 - Affiche les états Activé, Désactivé et ⚠ Introuvable dans les listes.
