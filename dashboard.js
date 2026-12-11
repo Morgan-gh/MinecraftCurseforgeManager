@@ -1,6 +1,7 @@
 // Genere le HTML/CSS/JS de CurseForge Mod Manager (Webview VS Code).
 // Aucune dependance externe ; utilise uniquement les variables CSS natives de VS Code.
 const crypto = require('crypto');
+const { filePickerCss, filePickerMarkup, setupFilePicker } = require('./file-picker');
 
 // Reproduit la selection multiple habituelle de VS Code sur la liste filtree/triee du tableau de bord.
 // Fonction pure, exportee pour pouvoir verifier les cas clic, Ctrl+clic et Maj+clic sans lancer VS Code.
@@ -76,7 +77,9 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       --err: var(--vscode-errorForeground, #f44336);
       --info: var(--vscode-textLink-foreground, #3794ff);
       --mono: var(--vscode-editor-font-family, Consolas, monospace);
-      --radius: 6px;
+      --radius: 12px;
+      --accent: var(--vscode-textLink-foreground, #72a8e8);
+      --accent-wash: color-mix(in srgb, var(--accent) 10%, var(--bg));
     }
 
     * { box-sizing: border-box; }
@@ -95,10 +98,10 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       display: flex;
       flex-direction: column;
       height: 100vh;
-      max-width: 1460px;
+      max-width: 1540px;
       margin: 0 auto;
-      padding: 12px 16px;
-      gap: 10px;
+      padding: 16px clamp(12px, 2.4vw, 32px);
+      gap: 12px;
     }
 
     /* Header */
@@ -108,15 +111,16 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       align-items: center;
       justify-content: space-between;
       gap: 10px 14px;
-      padding: 10px 14px;
-      background: var(--card);
+      padding: 18px 20px;
+      background: linear-gradient(115deg, var(--accent-wash), var(--card) 65%);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
+      border-radius: 16px;
     }
-    .title-block { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-    .title { font-size: 15px; font-weight: 700; margin: 0; }
-    .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; }
+    .pack-heading { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .pack-icon { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 12px; }
+    .title-block { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .title { font-size: clamp(20px, 3vw, 28px); line-height: 1.15; font-weight: 720; margin: 0; overflow-wrap: anywhere; }
+    .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 
     .pill {
       display: inline-flex;
@@ -144,8 +148,8 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
     button {
       font-family: inherit;
       font-size: 12px;
-      padding: 5px 10px;
-      border-radius: 4px;
+      padding: 6px 11px;
+      border-radius: 7px;
       border: 1px solid transparent;
       cursor: pointer;
       display: inline-flex;
@@ -194,21 +198,26 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       font-size: 12px;
     }
     .menu-item:hover:not(:disabled) { background: var(--hover); }
-    .menu-sub { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
     .menu-sep { height: 1px; background: var(--border); margin: 3px 4px; }
 
-    /* Compact KPI strip */
+    .workspace-nav { display: flex; gap: 5px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .tab-btn { gap: 7px; background: transparent; color: var(--muted); padding: 9px 14px; border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
+    .tab-btn.active { color: var(--fg); background: var(--accent-wash); border-bottom-color: var(--accent); font-weight: 650; }
+
+    /* Pack summary */
     .kpis {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
+      gap: 10px;
     }
     .kpi {
       display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 7px 11px;
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 2px;
+      padding: 10px 13px;
+      text-align: left;
+      color: var(--fg);
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -216,17 +225,16 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       transition: border-color 0.12s ease;
     }
     .kpi:hover { border-color: var(--focus); }
-    .kpi.selected { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
-    .kpi-left { min-width: 0; }
-    .kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .kpi.selected { border-color: var(--accent); background: var(--accent-wash); }
+    .kpi-label { font-size: 11px; font-weight: 600; color: var(--muted); }
     .kpi-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .kpi-value { font-size: 16px; font-weight: 700; white-space: nowrap; }
+    .kpi-value { font-size: 22px; line-height: 1.15; font-weight: 720; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
     /* Main Split */
     .main {
       display: grid;
-      grid-template-columns: minmax(320px, 1.05fr) minmax(340px, 1fr);
-      gap: 10px;
+      grid-template-columns: minmax(295px, 1fr) minmax(330px, 1.12fr);
+      gap: 12px;
       flex: 1;
       min-height: 0;
     }
@@ -240,38 +248,25 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       min-height: 0;
       overflow: hidden;
     }
+    .catalog-pane { container: catalog / inline-size; }
 
     .pane-head {
-      padding: 9px 11px;
+      padding: 12px 14px;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 9px;
     }
-    .tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .tab-btns { display: flex; gap: 4px; }
-    .tab-btn {
-      padding: 4px 9px;
-      border-radius: 4px;
-      font-size: 12px;
-      background: transparent;
-      color: var(--muted);
-      border: 1px solid transparent;
-    }
-    .tab-btn.active {
-      background: var(--hover);
-      color: var(--fg);
-      border-color: var(--border);
-      font-weight: 600;
-    }
+    .pane-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .pane-label h2 { font-size: 13px; margin: 0; font-weight: 680; }
 
-    .search-row { display: flex; gap: 5px; align-items: center; }
+    .search-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
     .search-input, .select-input {
       background: var(--input-bg);
       color: var(--input-fg);
       border: 1px solid var(--input-border);
-      border-radius: 4px;
-      padding: 4px 8px;
+      border-radius: 6px;
+      padding: 6px 8px;
       font-family: inherit;
       font-size: 12px;
     }
@@ -300,15 +295,15 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
     .list {
       flex: 1;
       overflow-y: auto;
-      padding: 4px;
+      padding: 6px;
     }
     .mod-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 6px 9px;
-      border-radius: 4px;
+      padding: 8px;
+      border-radius: 7px;
       cursor: pointer;
       border: 1px solid transparent;
       user-select: none;
@@ -317,36 +312,41 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
     .mod-row.selected { background: var(--active); color: var(--active-fg); }
     .mod-row.selected .muted, .mod-row.selected .mod-row-sub { color: var(--active-fg); opacity: 0.85; }
     .mod-row.disabled-mod { opacity: 0.72; }
-    .mod-row-left { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-    .mod-row-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
-    .mod-row-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mod-row-left { min-width: 0; display: flex; align-items: center; gap: 9px; }
+    .mod-summary { min-width: 0; }
+    .mod-row-name { display: block; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mod-row-sub { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mod-row-badges { display: flex; gap: 4px; flex-shrink: 0; align-items: center; }
 
     /* Inspector */
-    .mod-icon { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; flex: none; vertical-align: middle; }
+    .mod-icon { width: 31px; height: 31px; border-radius: 7px; object-fit: cover; flex: none; vertical-align: middle; }
     .mod-icon.fallback { display: inline-grid; place-items: center; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 11px; }
-    .mod-icon.big { width: 40px; height: 40px; margin-right: 8px; }
+    .mod-icon.big { width: 42px; height: 42px; }
     .inspector {
       flex: 1;
       overflow-y: auto;
-      padding: 13px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
       gap: 11px;
     }
-    .insp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-    .insp-title { font-size: 16px; font-weight: 700; margin: 0 0 5px 0; }
+    .insp-head { display: grid; gap: 11px; }
+    .insp-identity { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+    .insp-identity > div { min-width: 0; }
+    .insp-title { font-size: 19px; font-weight: 710; margin: 0 0 6px 0; overflow-wrap: anywhere; }
+    .notice { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); font-size: 12px; }
+    .notice.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--bg)); }
     .section {
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 9px 11px;
-      background: rgba(128,128,128,0.03);
+      padding: 11px 13px;
+      background: var(--bg);
       display: flex;
       flex-direction: column;
       gap: 7px;
     }
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .section-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .section-title { font-size: 12px; font-weight: 680; color: var(--fg); }
     .kv-grid { display: grid; grid-template-columns: 105px 1fr; gap: 4px 10px; font-size: 12px; }
     .kv-k { color: var(--muted); }
     .kv-v { word-break: break-word; font-family: var(--mono); font-size: 11.5px; }
@@ -451,43 +451,87 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
 
     .empty { color: var(--muted); padding: 20px; text-align: center; font-size: 12px; }
     .muted { color: var(--muted); }
-    .hidden { display: none !important; }
+    .hidden, [hidden] { display: none !important; }
 
-    @media (max-width: 940px) {
+    .main.pack-files { grid-template-columns: 1fr; }
+    .main.pack-files .inspector-pane { display: none; }
+    .drive { flex: 1; min-height: 0; overflow: auto; }
+    .drive-content { display: grid; gap: 14px; max-width: 1040px; margin: 0 auto; padding: 1px 1px 6px; }
+    .drive-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent-wash); }
+    .drive-banner h2 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; }
+    .drive-banner p, .drive-card p { color: var(--muted); margin: 0; }
+    .drive-status { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 20px; font-size: 11px; font-weight: 600; }
+    .drive-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .drive-status[data-tone="ok"] { color: var(--ok); }
+    .drive-status[data-tone="warn"] { color: var(--warn); }
+    .drive-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; }
+    .drive-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+    .drive-card h3 { margin: 0; font-size: 15px; }
+    .drive-field { display: grid; gap: 5px; }
+    .drive-field label, .drive-field strong { font-size: 12px; font-weight: 650; }
+    .drive-field input { width: 100%; }
+    .drive-imports { display: grid; gap: 7px; }
+    .drive-import-row { display: flex; align-items: center; gap: 8px; padding: 7px; border: 1px solid var(--border); border-radius: 7px; }
+    .drive-import-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .drive-import-row .actions-bar { flex: 0 0 auto; }
+    .drive-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .drive-card .drive-feedback { overflow-wrap: anywhere; }
+    .drive-feedback[data-tone="warn"], .drive-feedback[data-tone="error"] { color: var(--warn); }
+    .drive-feedback[data-tone="ok"] { color: var(--ok); }
+    .drive-import { align-self: flex-start; }
+    .drive-rule { margin: 0; border: 0; border-top: 1px solid var(--border); }
+    .drive-progress { display: grid; gap: 5px; }
+    .drive-progress progress { width: 100%; height: 8px; accent-color: var(--vscode-progressBar-background, var(--accent)); }
+    .drive-progress span { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+    ${filePickerCss}
+
+    @media (max-width: 750px) {
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .main { grid-template-columns: 1fr; }
+      .app { height: auto; min-height: 100vh; }
+      .main, .drive-grid { grid-template-columns: 1fr; }
+      .list { max-height: 49vh; min-height: 160px; }
+      .inspector, .drive { overflow: visible; }
+    }
+    @media (max-width: 470px) {
+      .header, .drive-banner, .drive-card { padding: 12px; }
+      .file-item { flex-wrap: wrap; }
+    }
+    @container catalog (max-width: 415px) {
+      .mod-row-badges .optional { display: none; }
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <div id="header" class="header"></div>
+    <header id="header" class="header"></header>
+    <nav class="workspace-nav" aria-label="Sections du tableau de bord">
+      <button id="tab-mods" class="tab-btn active" type="button" data-tab="mods" aria-controls="catalog">Mods</button>
+      <button id="tab-other" class="tab-btn" type="button" data-tab="other" aria-controls="catalog">Fichiers du pack</button>
+      <button id="tab-drive" class="tab-btn" type="button" data-tab="drive" aria-controls="drive">Google Drive</button>
+    </nav>
     <div id="kpis" class="kpis"></div>
 
-    <div class="main">
-      <div class="pane">
+    <main id="catalog" class="main">
+      <div class="pane catalog-pane">
         <div class="pane-head">
-          <div class="tabs">
-            <div class="tab-btns">
-              <button id="tab-mods" class="tab-btn active" type="button">Mods</button>
-              <button id="tab-other" class="tab-btn" type="button">Pack &amp; retirés</button>
-            </div>
-            <span id="list-count" class="muted" style="font-size:11px;"></span>
+          <div class="pane-label">
+            <h2 id="list-title">Liste des mods</h2>
+            <span id="list-count" class="muted"></span>
           </div>
           <div id="mods-controls">
-            <div class="search-row" style="margin-bottom:7px;">
-              <input id="search" class="search-input" type="search" placeholder="Chercher (/): nom, modId, jar, #id…" />
+            <div class="search-row">
+              <input id="search" class="search-input" type="search" aria-label="Rechercher dans les mods" placeholder="Rechercher un mod…" />
               <button id="clear-search" class="ghost small hidden" type="button" title="Effacer la recherche">✕</button>
               <select id="folder-filter" class="select-input" title="Filtrer par dossier">
-                <option value="all">Tous dossiers</option>
+                <option value="all">Tous types</option>
                 <option value="mods">mods/</option>
                 <option value="resourcepacks">resourcepacks/</option>
                 <option value="shaderpacks">shaderpacks/</option>
                 <option value="datapacks">datapacks/</option>
               </select>
               <select id="sort-mode" class="select-input" title="Ordre d'affichage">
-                <option value="name">Tri : Nom</option>
-                <option value="modified">Tri : Modifiés d'abord</option>
+                <option value="name">Nom</option>
+                <option value="modified">Modifiés d’abord</option>
               </select>
             </div>
             <div id="chips" class="chips"></div>
@@ -496,20 +540,78 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         <div id="list" class="list" tabindex="0"></div>
       </div>
 
-      <div class="pane">
+      <div class="pane inspector-pane">
         <div id="inspector" class="inspector"></div>
       </div>
-    </div>
+    </main>
+
+    <section id="drive" class="drive hidden" aria-labelledby="drive-title">
+      <div class="drive-content">
+        <div class="drive-banner">
+          <div>
+            <h2 id="drive-title">Google Drive</h2>
+            <p>Récupère les mods partagés pour ton profil CurseForge.</p>
+          </div>
+          <span id="drive-status" class="drive-status" role="status">Chargement…</span>
+        </div>
+        <div class="drive-grid">
+          <form id="drive-form" class="drive-card">
+            <h3>Dossier partagé</h3>
+            <div class="drive-field">
+              <label for="drive-url">Lien Google Drive</label>
+              <input id="drive-url" class="search-input" type="url" required placeholder="https://drive.google.com/drive/folders/…" aria-describedby="drive-help" spellcheck="false">
+              <p id="drive-help">Le lien suffit si toute personne qui le détient peut lire le dossier.</p>
+            </div>
+            <div class="drive-actions">
+              <button id="drive-save" class="primary" type="submit">Enregistrer</button>
+              <button id="drive-open" class="ghost" type="button" data-drive="open">Ouvrir dans Drive ↗</button>
+              <button id="drive-remove" class="ghost" type="button" data-drive="remove">Retirer le lien</button>
+            </div>
+            <hr class="drive-rule">
+            <div class="drive-field">
+              <strong>Compte Google</strong>
+              <p id="drive-account">Connecte un compte pour les dossiers privés et les envois. L’accès en lecture au lien public reste possible.</p>
+              <div class="drive-actions">
+                <button id="drive-connect" type="button" class="ghost" data-drive="connect">Connecter Google</button>
+                <button id="drive-disconnect" type="button" class="ghost" data-drive="disconnect" hidden>Déconnecter Google</button>
+              </div>
+            </div>
+          </form>
+          <div class="drive-card">
+            <h3>Mods du profil</h3>
+            <p id="drive-profile">Profil CurseForge</p>
+            <hr class="drive-rule">
+            <p>Les JAR manquants sont proposés au changement de profil. Tu peux aussi les rechercher ici.</p>
+            <div class="drive-actions">
+              <button id="drive-add" class="primary drive-import" type="button" data-drive="add">Choisir les mods à ajouter</button>
+              <button id="drive-upload" class="ghost" type="button" data-drive="upload">Envoyer les mods locaux</button>
+              <button id="drive-check" class="ghost" type="button" data-drive="check">Tester la connexion et les droits</button>
+            </div>
+            <div class="drive-progress" id="drive-progress" hidden>
+              <progress max="100" aria-label="Progression des envois Google Drive"></progress>
+              <span id="drive-progress-label" role="status"></span>
+            </div>
+            <p id="drive-feedback" class="drive-feedback" role="status"></p>
+          </div>
+        </div>
+        <div class="drive-card">
+          <h3 id="drive-import-title">Mods importés depuis Drive</h3>
+          <div id="drive-imports" class="drive-imports"></div>
+        </div>
+      </div>
+    </section>
 
     <div id="console" class="console"></div>
   </div>
+  ${filePickerMarkup}
 
   <script nonce="${nonce}">
     (function () {
       ${applyModSelection.toString()}
       const vscode = acquireVsCodeApi();
+      const showFilePicker = (${setupFilePicker.toString()})(document, vscode);
       let state = ${safeJson};
-      let activeTab = 'mods';
+      let activeTab = state.initialTab || 'mods';
       let activeFilter = 'all';
       let folderFilter = 'all';
       let sortMode = 'name';
@@ -518,6 +620,11 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       let selectionAnchorId = state.selectedId;
       let menuOpen = false;
       let consoleOpen = false;
+      let driveConfig = null;
+      let driveConnected = false;
+      let driveLoaded = false;
+      let drivePending = false;
+      let driveFeedback = null;
       const assetCache = {}; // projectID -> { loading, kind, query, error, folders, hits }
       let commitCache = {}; // projectID -> { loading, error, commits }
       let diffCache = {}; // "projectID:sha" -> { loading, error, files }
@@ -539,6 +646,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
       const isManualSide = (m) => typeof m.sideWhy === 'string' && m.sideWhy.toLowerCase().startsWith('choisi a la main');
 
       function modMatches(m, q) {
+        if (activeFilter === 'missing' && !m.missing) return false;
         if (activeFilter === 'modified' && !isModified(m)) return false;
         if (activeFilter === 'patched' && !m.patch) return false;
         if (activeFilter === 'dev' && !m.devDir) return false;
@@ -584,6 +692,20 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         return getFilteredMods().filter((m) => selectedIds.has(m.projectID));
       }
 
+      function testableSelection() {
+        return getSelectedMods().filter((mod) => mod.enabled && mod.folder === 'mods' && !mod.missing);
+      }
+
+      function updateTestSelection() {
+        const button = document.getElementById('test-selection');
+        if (!button) return;
+        const selected = testableSelection();
+        button.textContent = '▶ Tester la sélection (' + selected.length + ')';
+        button.disabled = !!state.busy || !selected.length;
+        button.dataset.ids = selected.map((mod) => mod.projectID).join(',');
+        button.dataset.id = selected[0]?.projectID ?? '';
+      }
+
       function fileCategoryBadge(rel) {
         if (rel.startsWith('kubejs/assets/')) return '<span class="pill info">assets</span>';
         if (rel.startsWith('kubejs/data/')) return '<span class="pill info">data</span>';
@@ -610,40 +732,43 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         const busyAttr = state.busy ? 'disabled' : '';
 
         el.innerHTML = \`
-          <div class="title-block">
-            <div class="title-row">
-              <h1 class="title">\${esc(p.name)}</h1>
-              \${p.version ? \`<span class="pill info">\${esc(p.version)}</span>\` : ''}
-              <span class="pill">MC \${esc(p.minecraft)}</span>
-              <span class="pill muted">\${esc(p.modLoader)}</span>
-              \${basePill}
-            </div>
-            <div class="meta-row">
-              <span>Profil : <button class="ghost small" data-cmd="openProfile" title="\${esc(p.profile)}">📁 \${esc(profName)}</button></span>
-              \${currentMod ? \`<span class="pill info clickable" data-jump-mod="\${currentMod.projectID}" title="Cliquer pour inspecter ce mod">★ dev/ ouvert : \${esc(currentMod.name)}</span>\` : ''}
+          <div class="pack-heading">
+            \${state.brandUri ? \`<img class="pack-icon" src="\${esc(state.brandUri)}" alt="">\` : ''}
+            <div class="title-block">
+              <h1 class="title">\${esc(state.packTitle || p.name)}</h1>
+              <div class="meta-row">
+                \${p.version ? \`<span class="pill info">Pack \${esc(p.version)}</span>\` : ''}
+                <span class="pill">Minecraft \${esc(p.minecraft)}</span>
+                <span class="pill muted">\${esc(p.modLoader)}</span>
+                \${basePill}
+                \${currentMod ? \`<button class="ghost small" data-jump-mod="\${currentMod.projectID}">★ \${esc(currentMod.name)}</button>\` : ''}
+              </div>
             </div>
           </div>
           <div class="actions-bar">
-            <button class="primary" data-cmd="sync" \${busyAttr} title="Commit + git pull + mise à jour profil + git push">⟳ Synchroniser</button>
-            <button data-cmd="launch" \${busyAttr} title="Ouvre le launcher Minecraft sur ce profil">🚀 Lancer</button>
-            <button data-cmd="test" \${busyAttr} title="Vérifie mods.json, patchs, dépendances et logs">🧪 Tester</button>
-            <button data-cmd="pack" \${busyAttr} title="Fabrique le zip CurseForge dans dist/">📦 Zip</button>
+            <button id="test-selection" class="primary" data-mod-action="launchMods" \${busyAttr}>▶ Tester la sélection</button>
+            <button class="ghost" data-cmd="sync" \${busyAttr}>Synchroniser</button>
+            <button class="ghost" data-cmd="addLocal" \${busyAttr}>+ Ajouter un mod local</button>
             <div class="menu-wrap">
-              <button id="more-btn" class="ghost" type="button" title="Autres commandes mp">Plus ▾</button>
+              <button id="more-btn" class="ghost" type="button" aria-expanded="\${menuOpen}" aria-controls="more-menu">Plus ▾</button>
               <div id="more-menu" class="menu-popover \${menuOpen ? '' : 'hidden'}">
-                <button class="menu-item" data-cmd="syncNoGit" \${busyAttr}><span>↓ Appliquer au profil seul</span><span class="menu-sub">mp sync -NoGit</span></button>
-                <button class="menu-item" data-cmd="export" \${busyAttr}><span>↑ Exporter de CurseForge</span><span class="menu-sub">mp export</span></button>
-                <button class="menu-item" data-cmd="reapplyAll" \${busyAttr}><span>⟳ Réappliquer toutes nos modifs</span><span class="menu-sub">mp reapply -All</span></button>
-                <button class="menu-item" data-cmd="import" \${busyAttr}><span>☁ Importer un modpack</span><span class="menu-sub">mp import</span></button>
-                <button class="menu-item" data-cmd="setBase" \${busyAttr}><span>⇄ Changer la référence</span><span class="menu-sub">mp base</span></button>
+                <button class="menu-item" data-cmd="import" \${busyAttr}>Changer de profil CurseForge</button>
+                <button class="menu-item" data-cmd="openProfile" title="\${esc(p.profile)}">Ouvrir le dossier de \${esc(profName)}</button>
+                <button class="menu-item" data-cmd="setBase" \${busyAttr}>Changer la référence</button>
+                <button class="menu-item" data-cmd="pack" \${busyAttr}>Créer le ZIP CurseForge</button>
                 <div class="menu-sep"></div>
-                <button class="menu-item" data-cmd="refresh" \${busyAttr}><span>↻ Relire l'index</span><span class="menu-sub">mp index</span></button>
-                <button class="menu-item" data-cmd="sharedMods"><span>Dossier de synchronisation</span><span class="menu-sub">Google Drive</span></button>
-                <button class="menu-item" data-cmd="showOutput"><span>⎘ Ouvrir Sortie &gt; Modpack</span><span class="menu-sub">VS Code</span></button>
+                <button class="menu-item" data-cmd="syncNoGit" \${busyAttr}>Appliquer au profil sans Git</button>
+                <button class="menu-item" data-cmd="export" \${busyAttr}>Exporter depuis CurseForge</button>
+                <button class="menu-item" data-cmd="reapplyAll" \${busyAttr}>Réappliquer nos modifications</button>
+                <button class="menu-item" data-cmd="refresh" \${busyAttr}>Relire le modpack</button>
+                <button class="menu-item" data-cmd="test" \${busyAttr}>Vérifier le modpack</button>
+                <button class="menu-item" data-cmd="launch" \${busyAttr}>Lancer le modpack entier</button>
+                <button class="menu-item" data-cmd="showOutput">Afficher les logs VS Code</button>
               </div>
             </div>
           </div>
         \`;
+        updateTestSelection();
       }
 
       function renderKpis() {
@@ -657,13 +782,11 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           { id: 'server', label: 'Serveur seul', value: \`\${s.serverOnly}\`, sub: \`\${s.activeServer} actifs sur serveur\` },
         ];
         el.innerHTML = cards.map((c) => \`
-          <div class="kpi \${activeTab === 'mods' && activeFilter === c.id ? 'selected' : ''}" data-filter="\${c.id}" data-tab="mods">
-            <div class="kpi-left">
-              <div class="kpi-label">\${c.label}</div>
-              <div class="kpi-sub">\${c.sub}</div>
-            </div>
-            <div class="kpi-value">\${c.value}</div>
-          </div>
+          <button type="button" class="kpi \${activeFilter === c.id ? 'selected' : ''}" data-filter="\${c.id}" aria-pressed="\${activeFilter === c.id}">
+            <span class="kpi-label">\${c.label}</span>
+            <strong class="kpi-value">\${c.value}</strong>
+            <span class="kpi-sub">\${c.sub}</span>
+          </button>
         \`).join('');
       }
 
@@ -676,13 +799,14 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           ['patched', 'Patchs Java', s.patched],
           ['dev', 'dev/', s.withDev],
           ['disabled', 'Désactivés', s.disabled],
+          ['missing', 'Introuvables', (state.index?.mods || []).filter((mod) => mod.missing).length],
           ['client', 'Client seul', s.clientOnly],
           ['server', 'Serveur seul', s.serverOnly],
           ['both', 'Communs', s.bothSide],
           ['manual', 'Manuel', s.manualSide],
         ];
         el.innerHTML = defs.map(([id, label, count]) => \`
-          <button type="button" class="chip \${activeFilter === id ? 'active' : ''} \${count === 0 ? 'zero' : ''}" data-filter="\${id}">
+          <button type="button" class="chip \${activeFilter === id ? 'active' : ''} \${count === 0 ? 'zero' : ''}" data-filter="\${id}" aria-pressed="\${activeFilter === id}">
             \${label}\${typeof count === 'number' ? \` (\${count})\` : ''}
           </button>
         \`).join('');
@@ -697,12 +821,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         const removed = (state.index && state.index.removed) || [];
         const otherTotal = other.length + removed.length;
 
-        const tabMods = document.getElementById('tab-mods');
-        const tabOther = document.getElementById('tab-other');
-        tabMods.textContent = mods.length ? \`Mods (\${mods.length})\` : 'Mods';
-        tabOther.textContent = otherTotal ? \`Pack & retirés (\${otherTotal})\` : 'Pack & retirés';
-        tabMods.classList.toggle('active', activeTab === 'mods');
-        tabOther.classList.toggle('active', activeTab === 'other');
+        document.getElementById('list-title').textContent = activeTab === 'other' ? 'Fichiers et mods retirés' : 'Liste des mods';
 
         if (!state.index) {
           controlsEl.classList.add('hidden');
@@ -774,11 +893,13 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         listEl.innerHTML = filtered.map((m) => {
           const sel = selectedIds.has(m.projectID) ? 'selected' : '';
           const badges = [];
-          if (m.patch) badges.push('<span class="pill info">patch</span>');
-          else if (m.files && m.files.length) badges.push(\`<span class="pill">\${m.files.length} fic.</span>\`);
-          if (m.devDir) badges.push('<span class="pill ok">dev/</span>');
-          if (m.compat) badges.unshift(\`<span class="pill warn" title="\${esc(m.compat)}">⚠ incompatible ?</span>\`);
-          if (m.source === 'local') badges.push('<span class="pill muted" title="Ni sur CurseForge ni sur Modrinth">local</span>');
+          if (m.missing) badges.push(\`<span class="pill warn" title="\${esc(m.missing)}">⚠ Introuvable</span>\`);
+          else badges.push(\`<span class="pill \${m.enabled ? 'ok' : 'muted'}">\${m.enabled ? 'Activé' : 'Désactivé'}</span>\`);
+          if (m.patch) badges.push('<span class="pill info optional">Patch</span>');
+          else if (m.files && m.files.length) badges.push(\`<span class="pill optional">\${m.files.length} fic.</span>\`);
+          if (m.devDir) badges.push('<span class="pill ok optional">Dev</span>');
+          if (m.compat) badges.unshift(\`<span class="pill warn optional" title="\${esc(m.compat)}">⚠ Compatibilité</span>\`);
+          if (m.source === 'local') badges.push('<span class="pill muted optional">Local</span>');
 
           const side = SIDE_INFO[m.side] || SIDE_INFO.both;
           const sideCls = m.side === 'client' ? 'ok' : m.side === 'server' ? 'info' : 'muted';
@@ -788,13 +909,11 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           return \`
             <div class="mod-row \${sel} \${m.enabled ? '' : 'disabled-mod'}" data-mod-id="\${m.projectID}" aria-selected="\${selectedIds.has(m.projectID)}" title="Clic : sélectionner · Ctrl+clic : ajouter/retirer · Maj+clic : sélectionner une plage">
               <div class="mod-row-left">
-                <div class="mod-row-name">
-                  \${m.projectID === state.currentId ? '<span title="Espace dev/ ouvert">★</span>' : ''}
-                  \${m.iconUri ? \`<img class="mod-icon" src="\${esc(m.iconUri)}" alt="" />\` : \`<span class="mod-icon fallback" aria-hidden="true">\${esc(Array.from(m.name || '?')[0].toUpperCase())}</span>\`}
-                  <span>\${esc(m.name)}</span>
-                  \${m.enabled ? '' : '<span class="pill warn">désactivé</span>'}
+                \${m.iconUri ? \`<img class="mod-icon" src="\${esc(m.iconUri)}" alt="" loading="lazy">\` : \`<span class="mod-icon fallback" aria-hidden="true">\${esc(Array.from(m.name || '?')[0].toUpperCase())}</span>\`}
+                <div class="mod-summary">
+                  <span class="mod-row-name">\${m.projectID === state.currentId ? '★ ' : ''}\${esc(m.name)}</span>
+                  <span class="mod-row-sub">\${m.missing ? esc(m.missing) : \`\${esc(idsText)} · \${esc(m.fileName)}\`}</span>
                 </div>
-                <div class="mod-row-sub">\${esc(idsText)} · \${esc(m.fileName)}</div>
               </div>
               <div class="mod-row-badges">
                 \${badges.join('')}
@@ -861,7 +980,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         return \`
           <div class="section">
             <div class="section-head">
-              <div class="section-title">Contenu du jar (mp asset)</div>
+              <div class="section-title">Contenu du JAR</div>
               <button class="small ghost" data-asset-list="\${m.projectID}" \${busyAttr}>Lister les dossiers</button>
             </div>
             <div class="search-row">
@@ -936,7 +1055,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         }
 
         const busyAttr = state.busy ? 'disabled' : '';
-        const selectedMods = getSelectedMods();
+        const selectedMods = testableSelection();
         const launchMods = selectedMods.length > 1 && selectedMods.some((x) => x.projectID === m.projectID) ? selectedMods : [m];
         const launchIds = launchMods.map((x) => x.projectID).join(',');
         const launchLabel = launchMods.length > 1 ? \`▶ Lancer la sélection (\${launchMods.length})\` : '▶ Lancer seul';
@@ -997,23 +1116,28 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
 
         el.innerHTML = \`
           <div class="insp-head">
-            <div>
-              <h2 class="insp-title">\${m.iconUri ? \`<img class="mod-icon big" src="\${esc(m.iconUri)}" alt="" />\` : ''}\${esc(m.name)}</h2>
-              <div class="actions-bar">
-                <span class="pill \${m.enabled ? 'ok' : 'warn'}">\${m.enabled ? 'Actif' : 'Désactivé'}</span>
-                <span class="pill">\${esc(m.folder || 'mods')}</span>
-                <span class="pill muted">\${m.source === 'modrinth' ? 'Modrinth' : m.source === 'local' ? 'jar local' : '#' + esc(m.projectID)}</span>
-                \${m.status ? \`<span class="pill info">\${esc(m.status)}</span>\` : ''}
+            <div class="insp-identity">
+              \${m.iconUri ? \`<img class="mod-icon big" src="\${esc(m.iconUri)}" alt="">\` : \`<span class="mod-icon big fallback" aria-hidden="true">\${esc(Array.from(m.name || '?')[0].toUpperCase())}</span>\`}
+              <div>
+                <h2 class="insp-title">\${esc(m.name)}</h2>
+                <div class="actions-bar">
+                  \${m.missing ? '' : \`<span class="pill \${m.enabled ? 'ok' : 'muted'}">\${m.enabled ? 'Activé' : 'Désactivé'}</span>\`}
+                  <span class="pill">\${esc(m.folder || 'mods')}</span>
+                  <span class="pill muted">\${m.source === 'modrinth' ? 'Modrinth' : m.source === 'local' ? 'JAR local' : '#' + esc(m.projectID)}</span>
+                  \${m.status ? \`<span class="pill info">\${esc(m.status)}</span>\` : ''}
+                </div>
               </div>
             </div>
             <div class="actions-bar">
-              \${m.enabled && m.folder === 'mods' ? \`<button class="ghost small" data-mod-action="launchMods" data-id="\${m.projectID}" data-ids="\${launchIds}" \${busyAttr} title="Minecraft avec les mods sélectionnés et leurs dépendances">\${launchLabel}</button>\` : ''}
+              \${m.enabled && m.folder === 'mods' && !m.missing ? \`<button class="ghost small" data-mod-action="launchMods" data-id="\${m.projectID}" data-ids="\${launchIds}" \${busyAttr} title="Minecraft avec les mods sélectionnés et leurs dépendances">\${launchLabel}</button>\` : ''}
               \${m.page ? \`<button class="ghost small" data-mod-action="openPage" data-id="\${m.projectID}">\${m.source === 'modrinth' ? 'Modrinth' : 'CurseForge'} ↗</button>\` : ''}
+              \${configButtons(m)}
             </div>
           </div>
 
-          \${m.compat ? \`<div class="pill warn" style="display:block;margin:8px 0;white-space:normal">⚠ Probablement incompatible avec le pack : \${esc(m.compat)}</div>\` : ''}
-          \${m.source === 'local' ? '<div class="pill muted" style="display:block;margin:8px 0;white-space:normal">Mod local. Déposez le fichier exact dans le dossier de synchronisation pour le partager avec les autres PC.</div>' : ''}
+          \${m.missing ? \`<p class="notice warn"><strong>⚠ Introuvable.</strong> \${esc(m.missing)}</p>\` : ''}
+          \${m.compat ? \`<p class="notice warn">⚠ Compatibilité : \${esc(m.compat)}</p>\` : ''}
+          \${m.source === 'local' ? '<p class="notice">Pour partager ce mod local, dépose son JAR dans le dossier Google Drive.</p>' : ''}
           \${modifsSection}
           \${renderHistory(m)}
           \${renderAssetExplorer(m)}
@@ -1021,7 +1145,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           <div class="section">
             <div class="section-head">
               <div class="section-title">Côté (Client / Serveur)</div>
-              <span class="pill \${manual ? 'info' : 'muted'}">\${manual ? '📌 Manuel (mp side)' : 'Détection auto'}</span>
+              <span class="pill \${manual ? 'info' : 'muted'}">\${manual ? 'Manuel' : 'Détection auto'}</span>
             </div>
             <div style="font-size:12px;">
               <strong>\${esc(side.full)}</strong> — <span class="muted">\${esc(side.desc)}</span>
@@ -1044,12 +1168,12 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
             </div>
             <div class="actions-bar">
               \${m.devDir ? \`
-                <button class="primary small" data-mod-action="devBuild" data-id="\${m.projectID}" \${busyAttr}>▶ Compiler &amp; appliquer (mp dev-build)</button>
+                <button class="primary small" data-mod-action="devBuild" data-id="\${m.projectID}" \${busyAttr}>▶ Compiler et appliquer</button>
                 <button class="small" data-mod-action="focus" data-id="\${m.projectID}">Ouvrir dev/</button>
               \` : \`
-                <button class="small" data-mod-action="focus" data-id="\${m.projectID}" \${busyAttr}>Décompiler Java (mp dev-setup)</button>
+                <button class="small" data-mod-action="focus" data-id="\${m.projectID}" \${busyAttr}>Décompiler Java</button>
               \`}
-              <button class="small ghost" data-mod-action="reapply" data-id="\${m.projectID}" \${busyAttr}>Réappliquer (mp reapply)</button>
+              <button class="small ghost" data-mod-action="reapply" data-id="\${m.projectID}" \${busyAttr}>Réappliquer les modifications</button>
             </div>
           </div>
 
@@ -1112,12 +1236,96 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         }
       }
 
+      function renderNavigation() {
+        const drive = activeTab === 'drive';
+        const catalog = document.getElementById('catalog');
+        catalog.classList.toggle('hidden', drive);
+        catalog.classList.toggle('pack-files', activeTab === 'other');
+        document.getElementById('drive').classList.toggle('hidden', !drive);
+        document.getElementById('kpis').classList.toggle('hidden', activeTab !== 'mods' || !state.index);
+        for (const id of ['mods', 'other', 'drive']) {
+          const tab = document.getElementById('tab-' + id);
+          tab.classList.toggle('active', activeTab === id);
+          if (activeTab === id) tab.setAttribute('aria-current', 'page');
+          else tab.removeAttribute('aria-current');
+        }
+      }
+
+      function configButtons(mod) {
+        const config = mod.configFiles?.length
+          ? \`<button type="button" class="ghost small" data-mod-action="config" data-id="\${mod.projectID}">Ouvrir la config</button>\` : '';
+        const files = mod.configFiles?.length || mod.files?.length
+          ? \`<button type="button" class="ghost small" data-mod-action="configFolder" data-id="\${mod.projectID}">Fichiers du mod</button>\` : '';
+        return config + files;
+      }
+
+      function renderDrive() {
+        const url = document.getElementById('drive-url');
+        const dirty = url.value.trim() !== (driveConfig?.url || '');
+        const profile = state.packTitle || state.index?.pack?.name;
+        const locked = !driveLoaded || drivePending;
+        const needsSaved = locked || dirty || !driveConfig;
+        url.disabled = locked;
+        document.getElementById('drive-save').disabled = locked || !url.value.trim() || !dirty;
+        document.getElementById('drive-connect').disabled = locked;
+        document.getElementById('drive-disconnect').disabled = locked;
+        document.getElementById('drive-connect').hidden = driveConnected;
+        document.getElementById('drive-disconnect').hidden = !driveConnected;
+        document.getElementById('drive-account').textContent = driveConnected
+          ? 'Compte connecté. Le test vérifie les droits sur ce lien.'
+          : 'Connecte un compte pour accéder aux dossiers privés et envoyer des JAR. Un lien public peut être lu sans compte.';
+        document.getElementById('drive-open').disabled = locked || !driveConfig;
+        document.getElementById('drive-remove').disabled = locked || !driveConfig;
+        document.getElementById('drive-add').disabled = needsSaved || !!state.busy || !state.index?.pack?.profile;
+        document.getElementById('drive-upload').disabled = needsSaved || !!state.busy || !state.index?.pack?.profile;
+        document.getElementById('drive-check').disabled = needsSaved;
+        document.getElementById('drive-profile').textContent = profile ? 'Profil actif : ' + profile : 'Aucun profil CurseForge sélectionné';
+        const status = document.getElementById('drive-status');
+        status.textContent = locked ? 'Chargement…' : dirty ? 'À enregistrer' : driveConfig ? 'Dossier configuré' : 'À configurer';
+        status.dataset.tone = dirty ? 'warn' : driveConfig ? 'ok' : '';
+        const feedback = document.getElementById('drive-feedback');
+        feedback.textContent = driveFeedback?.text || '';
+        feedback.dataset.tone = driveFeedback?.tone || '';
+        const imported = (state.index?.mods || []).filter((mod) => mod.driveImported);
+        document.getElementById('drive-import-title').textContent = 'Mods importés depuis Drive (' + imported.length + ')';
+        document.getElementById('drive-imports').innerHTML = imported.length ? imported.map((mod) => \`
+          <div class="drive-import-row">
+            \${mod.iconUri ? \`<img class="mod-icon" src="\${esc(mod.iconUri)}" alt="" loading="lazy">\` :
+              \`<span class="mod-icon fallback" aria-hidden="true">\${esc(Array.from(mod.name || '?')[0].toUpperCase())}</span>\`}
+            <div>
+              <strong>\${esc(mod.name)}</strong>
+              <p>\${mod.configFiles?.length ? mod.configFiles.map((file) => esc(file.rel)).join(' · ') : 'Aucune configuration trouvée'}</p>
+            </div>
+            <div class="actions-bar">\${configButtons(mod)}</div>
+          </div>\`).join('') : '<p>Aucun mod importé depuis Drive pour ce profil.</p>';
+      }
+
+      function sendDrive(action, args = {}) {
+        if (drivePending) return;
+        drivePending = true;
+        driveFeedback = null;
+        renderDrive();
+        vscode.postMessage({ type: 'drive', action, ...args });
+      }
+
+      function showTab(tab) {
+        if (!['mods', 'other', 'drive'].includes(tab)) return;
+        activeTab = tab;
+        renderAll();
+        if (tab === 'drive' && !driveLoaded) sendDrive('load');
+      }
+
       function renderAll() {
         renderHeader();
-        renderKpis();
-        renderList();
-        renderInspector();
+        renderNavigation();
+        if (activeTab === 'drive') renderDrive();
+        else {
+          renderKpis();
+          renderList();
+          if (activeTab === 'mods') renderInspector();
+        }
         renderConsole();
+        updateTestSelection();
       }
 
       function selectAndRevealMod(projectID, keys = {}) {
@@ -1135,6 +1343,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         vscode.postMessage({ type: 'selected', projectID: result.primaryId, projectIDs: result.selectedIds });
         renderList();
         renderInspector();
+        updateTestSelection();
         const row = document.querySelector(\`.mod-row[data-mod-id="\${projectID}"]\`);
         if (row) row.scrollIntoView({ block: 'nearest' });
       }
@@ -1143,11 +1352,13 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         if (e.target.id === 'more-btn' || e.target.closest('#more-btn')) {
           menuOpen = !menuOpen;
           document.getElementById('more-menu')?.classList.toggle('hidden', !menuOpen);
+          document.getElementById('more-btn').setAttribute('aria-expanded', String(menuOpen));
           return;
         }
         if (menuOpen && !e.target.closest('.menu-wrap')) {
           menuOpen = false;
           document.getElementById('more-menu')?.classList.add('hidden');
+          document.getElementById('more-btn')?.setAttribute('aria-expanded', 'false');
         }
 
         if (e.target.id === 'console-clear') {
@@ -1159,6 +1370,8 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         const target = e.target.closest('button, .kpi, .mod-row, .pill.clickable, .asset-folder, .commit-row, #console-toggle');
         if (!target) return;
 
+        if (target.dataset.drive) { sendDrive(target.dataset.drive); return; }
+        if (target.dataset.tab) { showTab(target.dataset.tab); return; }
         if (target.id === 'console-toggle') {
           if (e.target.closest('button')) return;
           consoleOpen = !consoleOpen;
@@ -1167,6 +1380,8 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         }
         if (target.dataset.cmd) {
           menuOpen = false;
+          document.getElementById('more-menu')?.classList.add('hidden');
+          document.getElementById('more-btn')?.setAttribute('aria-expanded', 'false');
           if (['test', 'sync', 'syncNoGit', 'pack', 'import', 'reapplyAll'].includes(target.dataset.cmd)) {
             consoleOpen = true;
           }
@@ -1180,18 +1395,19 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           searchQuery = '';
           const searchEl = document.getElementById('search');
           if (searchEl) searchEl.value = '';
+          document.getElementById('folder-filter').value = 'all';
+          renderAll();
           selectAndRevealMod(Number(target.dataset.jumpMod));
           return;
         }
-        if (target.dataset.tab) activeTab = target.dataset.tab;
         if (target.dataset.filter) {
           activeFilter = target.dataset.filter;
           renderKpis();
           renderList();
+          renderInspector();
+          updateTestSelection();
           return;
         }
-        if (target.id === 'tab-mods') { activeTab = 'mods'; renderKpis(); renderList(); return; }
-        if (target.id === 'tab-other') { activeTab = 'other'; renderKpis(); renderList(); return; }
         if (target.id === 'clear-search') {
           searchQuery = '';
           document.getElementById('search').value = '';
@@ -1263,13 +1479,21 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         }
       });
 
+      document.getElementById('drive-url').addEventListener('input', () => { driveFeedback = null; renderDrive(); });
+      document.getElementById('drive-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendDrive('save', { url: document.getElementById('drive-url').value.trim() });
+      });
+
       document.getElementById('search').addEventListener('input', (e) => {
         searchQuery = e.target.value || '';
         renderList();
+        updateTestSelection();
       });
       document.getElementById('folder-filter').addEventListener('change', (e) => {
         folderFilter = e.target.value || 'all';
         renderList();
+        updateTestSelection();
       });
       document.getElementById('sort-mode').addEventListener('change', (e) => {
         sortMode = e.target.value || 'name';
@@ -1278,7 +1502,16 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
 
       document.addEventListener('keydown', (e) => {
         const activeTag = (document.activeElement && document.activeElement.tagName) || '';
-        if (e.key === '/' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+        if (document.getElementById('file-picker').open) return;
+        if (e.key === 'Escape' && menuOpen) {
+          menuOpen = false;
+          document.getElementById('more-menu')?.classList.add('hidden');
+          const btn = document.getElementById('more-btn');
+          btn?.setAttribute('aria-expanded', 'false');
+          btn?.focus();
+          return;
+        }
+        if (e.key === '/' && activeTab === 'mods' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
           e.preventDefault();
           const s = document.getElementById('search');
           if (s) { s.focus(); s.select(); }
@@ -1330,6 +1563,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           if (msg.lastRun && msg.lastRun.code !== 0) consoleOpen = true;
           renderHeader();
           renderConsole();
+          if (activeTab === 'drive') renderDrive();
         } else if (msg.type === 'assetData') {
           assetCache[msg.projectID] = { ...msg, loading: false };
           const cur = getSelectedMod();
@@ -1342,6 +1576,31 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
           diffCache[msg.projectID + ':' + msg.sha] = { loading: false, error: msg.error, files: msg.files || [] };
           const cur = getSelectedMod();
           if (cur && cur.projectID === msg.projectID) renderInspector();
+        } else if (msg.type === 'openTab') {
+          showTab(msg.tab);
+        } else if (msg.type === 'filePicker') {
+          showFilePicker(msg);
+        } else if (msg.type === 'uploadProgress') {
+          const element = document.getElementById('drive-progress');
+          element.hidden = !msg.progress;
+          if (msg.progress) {
+            const progress = element.querySelector('progress');
+            const percent = msg.progress.percent;
+            if (Number.isFinite(percent)) progress.value = percent;
+            else progress.removeAttribute('value');
+            document.getElementById('drive-progress-label').textContent =
+              (Number.isFinite(percent) ? percent + ' % · ' : '') + msg.progress.label;
+          }
+        } else if (msg.type === 'driveState') {
+          drivePending = false;
+          driveLoaded = true;
+          if ('config' in msg) {
+            driveConfig = msg.config;
+            document.getElementById('drive-url').value = msg.config?.url || '';
+          }
+          if ('connected' in msg) driveConnected = msg.connected;
+          driveFeedback = msg.feedback || null;
+          if (activeTab === 'drive') renderDrive();
         } else if (msg.type === 'selectMod' || msg.type === 'selectMods') {
           activeTab = 'mods';
           const mods = (state.index && state.index.mods) || [];
@@ -1370,7 +1629,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
         }
       });
 
-      renderAll();
+      showTab(activeTab);
       vscode.postMessage({ type: 'ready' });
     })();
   </script>

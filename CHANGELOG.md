@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0
+
+- Affiche les états Activé, Désactivé et ⚠ Introuvable dans les listes.
+- Envoie sur Drive les versions locales hors CurseForge encore absentes, avec une progression par octets.
+- Ouvre une liste des fichiers du mod avec les couleurs du thème Git de VS Code.
+- Inclut les JAR hors CurseForge dans le ZIP d’import du modpack.
+- Utilise l’identifiant Fabric attendu par CurseForge dans le manifeste du ZIP.
+
+## 0.10.1
+
+- Conserve le défilement et la sélection de mods à l’ouverture des menus de la barre latérale.
+
+## 0.10.0
+
+- Synchronisation à partir de la liste locale, de GitHub ou du profil CurseForge.
+- Téléchargement Drive de secours avec vérification SHA1 et envoi des nouveaux JAR hors CurseForge après connexion Google.
+- Liste des imports Drive, icônes, configurations associées et signalement des JAR introuvables.
+- Compteur, filtres, choix du profil, ouverture de configuration et ajout local dans la barre latérale.
+- Bouton de test de la sélection avec compteur.
+
+## 0.9.0
+
+- Tableau de bord réorganisé en trois onglets : Mods, Fichiers du pack et Google Drive.
+- Écran Google Drive avec lien du dossier partagé, accès local facultatif, vérification et choix des mods manquants.
+- Barre latérale centrée sur la liste des mods, avec le nom du profil actif et un bouton Tableau de bord.
+
 ## 0.8.1
 
 - Au changement de profil CurseForge, propose de choisir les JAR manquants dans le dossier Google Drive configuré.

@@ -24,22 +24,39 @@ L'extension accompagne un dépôt de modpack utilisant les scripts `mp` de [Mine
 1. Ouvrez le dossier du modpack dans VS Code.
 2. Cliquez sur l'icône **CurseForge Mod Manager** dans la barre d'activité.
 3. Lancez **Relire le modpack** si l'index n'existe pas encore.
-4. Utilisez le tableau de bord ou les vues latérales pour inspecter et tester les mods.
+4. Cliquez sur un mod dans la barre latérale pour l'inspecter, ou sur **Tableau de bord** à côté du nom du modpack pour retrouver toutes les commandes.
 
 Pour tester une série contiguë, cliquez sur le premier mod puis faites `Maj+clic` sur le dernier. `Ctrl+clic` ajoute ou retire un mod de la sélection.
 
 ## Dossier partagé Google Drive
 
-Dans le tableau de bord, ouvrez **Plus → Dossier de synchronisation**. Renseignez
-le lien du dossier partagé. Le lien seul suffit si toute personne qui le détient
-peut lire les fichiers. Pour un dossier privé, sélectionnez aussi le dossier dans
-Google Drive pour ordinateur.
+Dans l'onglet **Google Drive**, enregistrez le lien du dossier partagé et utilisez
+**Tester la connexion et les droits**. Le lien seul permet la lecture d'un dossier
+public. Pour un dossier privé ou pour envoyer des JAR, activez Drive API dans votre
+projet Google Cloud, créez un [client OAuth « Application de bureau »](https://developers.google.com/identity/protocols/oauth2/native-app),
+puis sélectionnez son JSON avec **Connecter Google**. Si le projet est en mode
+test, le compte doit figurer dans la liste des utilisateurs de test. L'extension
+utilise les droits de ce compte sur le lien enregistré. Le client et les jetons
+sont conservés dans le stockage sécurisé de VS Code.
 
-Placez les fichiers `.jar` à la racine du dossier Drive ou dans son sous-dossier
-`mods/`. Quand vous changez de profil CurseForge dans l'extension, choisissez les
-mods à ajouter ou appuyez sur **Échap** pour continuer. Vous pouvez aussi lancer
-**Ajouter des mods depuis Google Drive** depuis le menu. Le plugin garde les mods
-déjà présents et ne copie aucun fichier de configuration.
+**Synchroniser** propose **Local** (le fichier `mods.json` local), **GitHub**
+(la liste de la branche distante suivie) et **CurseForge** (le profil actif).
+Local et CurseForge publient uniquement la liste et son document généré si la
+branche GitHub est à jour. Pour les fichiers absents, la synchronisation essaie
+la source officielle puis cherche le JAR exact sur Drive. Les nouveaux JAR hors
+CurseForge sont envoyés lors de la synchronisation si le compte a les droits
+d'ajout. GitHub conserve les métadonnées et les empreintes des mods.
+
+Les JAR peuvent se trouver à la racine du dossier Drive ou dans son sous-dossier
+`mods/`. L'onglet affiche les imports et leurs configurations locales. Les
+fichiers introuvables restent visibles dans la liste avec le motif.
+
+**Envoyer les mods locaux** compare les empreintes des JAR du profil déjà
+présents sur Drive et propose les versions hors CurseForge à envoyer.
+
+**Créer le ZIP CurseForge**, dans **Plus**, prépare une archive à importer via
+**Minecraft → Import** dans CurseForge. Le ZIP référence les mods hébergés actifs
+et embarque les fichiers locaux du pack.
 
 ## Installation
 

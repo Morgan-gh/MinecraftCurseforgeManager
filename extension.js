@@ -4,9 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
 const model = require('./model');
-const { renderDashboardHtml } = require('./dashboard');
+const { renderDashboardHtml, applyModSelection } = require('./dashboard');
+const { renderSidebarHtml } = require('./sidebar');
 const history = require('./history');
 const sharedMods = require('./shared-mods');
+const driveAuth = require('./drive-auth');
+const syncDrive = require('./sync-drive');
 
 const MAX_LOG_LINES = 350;
 
@@ -17,15 +20,19 @@ let current = null; // mod dont le dossier dev/ est ouvert
 let out;
 let statusBar;
 let dashboardPanel = null;
+let sidebarView = null;
+let mediaUri;
+let secrets;
+let syncing = false;
+const filePickers = new WeakMap();
 let selectedModId = null;
 let selectedModIds = [];
+let sidebarAnchor = null;
 let busyTitle = null;
 let lastRun = null;
 let logBuffer = [];
 
-const modsFilter = { query: '', filter: 'all', grouped: true };
-const providers = [];
-const viewsMap = {};
+const modsFilter = { query: '', filter: 'all', folder: 'mods', grouped: false };
 
 // Le repo est le dossier ouvert ou un de ses parents (VS Code ouvert sur dev/<mod>/)
 function findRepo() {
@@ -46,6 +53,37 @@ function findRepo() {
 const samePath = (a, b) => !!a && !!b && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 const unwrapMod = (node) => (node && node.mod ? node.mod : null);
 const unwrapFile = (arg) => (arg && (arg.file || arg)) || null;
+
+function selectedPackName() {
+  if (!index) return null;
+  return index.profiles?.find((profile) => samePath(profile.dir, index.pack.profile))?.name || index.pack.name;
+}
+
+function syncSidebar() {
+  if (!sidebarView) return;
+  const rows = index ? model.modsNodes(index, modsFilter) : [];
+  const toItem = ({ mod }, group) => ({
+    id: mod.projectID,
+    name: mod.name,
+    enabled: mod.enabled,
+    missing: mod.missing || '',
+    configCount: mod.configFiles?.length || 0,
+    fileCount: (mod.configFiles?.length || 0) + (mod.files?.length || 0),
+    icon: mod.icon ? sidebarView.webview.asWebviewUri(vscode.Uri.file(mod.icon)).toString() : '',
+    search: [mod.name, mod.fileName, mod.projectID, ...(mod.ids || [])].join(' ').toLowerCase(),
+    group,
+  });
+  sidebarView.webview.postMessage({
+    type: 'mods',
+    pack: selectedPackName(),
+    profiles: index?.profiles?.map((profile) => ({ name: profile.name, dir: profile.dir })) || [],
+    activeProfile: index?.pack?.profile,
+    total: index?.mods.filter((mod) => mod.folder === 'mods').length || 0,
+    filter: modsFilter.filter,
+    selections: selectedModIds,
+    mods: rows.flatMap((row) => row.children ? row.children.map((child) => toItem(child, row.label)) : [toItem(row)]),
+  });
+}
 
 function pushLogs(text) {
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
@@ -73,6 +111,8 @@ function buildDashboardPayload() {
   return {
     type: 'state',
     index: dashboardIndex(),
+    packTitle: selectedPackName(),
+    brandUri: dashboardPanel?.webview.asWebviewUri(vscode.Uri.joinPath(mediaUri, 'icon.png')).toString(),
     stats: index ? model.computeStats(index) : null,
     currentId: current ? current.projectID : null,
     selectedId: selectedModId,
@@ -89,10 +129,6 @@ function syncDashboard() {
 
 function updateViewChrome() {
   if (!index) {
-    for (const v of Object.values(viewsMap)) {
-      v.description = undefined;
-      v.message = undefined;
-    }
     if (statusBar) {
       statusBar.text = '$(package) Modpack';
       statusBar.tooltip = 'Ouvrir le tableau de bord Modpack';
@@ -103,37 +139,7 @@ function updateViewChrome() {
   const stats = model.computeStats(index);
   const p = index.pack;
 
-  if (viewsMap['modpack.pack']) {
-    viewsMap['modpack.pack'].description = `${p.version || ''} · ${p.minecraft}`.replace(/^ · /, '');
-    viewsMap['modpack.pack'].message = current ? `Espace dev/ ouvert : ${current.name}` : undefined;
-  }
-  if (viewsMap['modpack.modified']) {
-    const parts = [`${stats.modified} mod(s)`];
-    if (stats.removed) parts.push(`${stats.removed} retiré(s)`);
-    viewsMap['modpack.modified'].description = parts.join(' · ');
-    viewsMap['modpack.modified'].message = p.hasBase
-      ? undefined
-      : 'Sans base/ : seuls kubejs/assets|data et patchs Java sont vus.';
-  }
-  if (viewsMap['modpack.mods']) {
-    const filtered = model.filterMods(index.mods, modsFilter);
-    const isFiltered = Boolean(modsFilter.query) || modsFilter.filter !== 'all';
-    vscode.commands.executeCommand('setContext', 'modpack.modsFiltered', isFiltered);
-    viewsMap['modpack.mods'].description = isFiltered
-      ? `${filtered.length}/${stats.total}`
-      : `${stats.enabled}/${stats.total} actifs`;
-    if (isFiltered) {
-      const desc = [];
-      if (modsFilter.filter !== 'all') desc.push(`catégorie : ${modsFilter.filter}`);
-      if (modsFilter.query) desc.push(`"${modsFilter.query}"`);
-      viewsMap['modpack.mods'].message = `Filtre (${desc.join(', ')}) — ${filtered.length} résultat(s)`;
-    } else {
-      viewsMap['modpack.mods'].message = undefined;
-    }
-  }
-  if (viewsMap['modpack.sides']) {
-    viewsMap['modpack.sides'].description = `${stats.activeServer} serv. · ${stats.activeClient} PC`;
-  }
+  if (dashboardPanel) dashboardPanel.title = selectedPackName() + ' · CurseForge Mod Manager';
 
   if (statusBar) {
     if (busyTitle) {
@@ -168,7 +174,7 @@ function load() {
     if (!selectedModIds.includes(selectedModId)) selectedModId = selectedModIds[0] || null;
   }
   updateViewChrome();
-  providers.forEach((p) => p.changed.fire());
+  syncSidebar();
   syncDashboard();
   watchProfileMods();
 }
@@ -191,7 +197,7 @@ function watchProfileMods() {
   modsWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), '*.jar'));
   // 3 s : le temps que la copie finisse et que l'app CurseForge note le mod (sinon il serait pris pour un jar local)
   modsWatcher.onDidCreate(() => {
-    if (importingDriveMods) return;
+    if (importingDriveMods || syncing) return;
     clearTimeout(addTimer);
     addTimer = setTimeout(addDroppedMods, 3000);
   });
@@ -372,43 +378,6 @@ async function runAndRefresh(script, args, title) {
   return code;
 }
 
-class Tree {
-  constructor(build) {
-    this.build = build;
-    this.changed = new vscode.EventEmitter();
-    this.onDidChangeTreeData = this.changed.event;
-  }
-  getChildren(n) {
-    if (n) return n.children || [];
-    if (!index) {
-      return [{
-        label: 'Modpack non lu',
-        description: 'clic pour analyser',
-        icon: 'refresh',
-        command: { id: 'modpack.refresh', args: [] },
-      }];
-    }
-    return this.build(index, current);
-  }
-  getTreeItem(n) {
-    const state = n.children
-      ? (n.expanded ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed)
-      : vscode.TreeItemCollapsibleState.None;
-    const item = new vscode.TreeItem(n.label, state);
-    item.description = n.description;
-    item.tooltip = n.tooltip;
-    item.contextValue = n.contextValue;
-    if (n.image) item.iconPath = vscode.Uri.file(n.image);
-    else if (n.icon) {
-      item.iconPath = n.color
-        ? new vscode.ThemeIcon(n.icon, new vscode.ThemeColor(n.color))
-        : new vscode.ThemeIcon(n.icon);
-    }
-    if (n.command) item.command = { command: n.command.id, title: n.label, arguments: n.command.args };
-    return item;
-  }
-}
-
 // Le mod d'un noeud d'arbre, ou celui choisi dans une liste
 async function pickMod(node) {
   const direct = unwrapMod(node);
@@ -471,37 +440,75 @@ async function openPatch(dirOrNode) {
   return vscode.commands.executeCommand('vscode.open', vscode.Uri.file(target));
 }
 
+async function publishModList() {
+  const localChanges = await gitAsync(['status', '--porcelain', '--', 'mods.json', 'MODS.md']);
+  await gitAsync(['fetch', '--quiet']);
+  const [head, upstream] = await Promise.all([gitAsync(['rev-parse', 'HEAD']), gitAsync(['rev-parse', '@{upstream}'])]);
+  const ahead = head.trim() !== upstream.trim();
+  if (ahead) {
+    try { await gitAsync(['merge-base', '--is-ancestor', '@{upstream}', 'HEAD']); }
+    catch { throw new Error('Branches locale et GitHub différentes. La liste appliquée reste locale.'); }
+    const [names, messages] = await Promise.all([
+      gitAsync(['log', '--format=', '--name-only', 'HEAD', '^@{upstream}']),
+      gitAsync(['log', '--format=%s', 'HEAD', '^@{upstream}']),
+    ]);
+    if (names.trim().split(/\s+/).some((item) => !['MODS.md', 'mods.json'].includes(item)) ||
+        messages.trim().split(/\r?\n/).some((item) => item !== 'Synchronise la liste des mods')) {
+      throw new Error('Des commits locaux doivent être envoyés séparément avant de publier la liste.');
+    }
+  }
+  if (localChanges.trim()) {
+    await gitAsync(['add', '--', 'mods.json', 'MODS.md']);
+    await gitAsync(['commit', '--only', '-m', 'Synchronise la liste des mods', '--', 'mods.json', 'MODS.md']);
+  }
+  if (ahead || localChanges.trim()) await gitAsync(['push']);
+}
+
 async function syncWithConfirm() {
-  const pick = await vscode.window.showQuickPick(
-    [
-      {
-        label: '$(cloud-download) Depuis GitHub',
-        description: 'GitHub → profil CurseForge',
-        detail: 'Récupère le repo et l\'applique à ton profil. Tes changements faits dans CurseForge ne sont pas envoyés (et peuvent être écrasés).',
-        args: ['-From', 'github'], title: 'Synchronisation depuis GitHub…',
-      },
-      {
-        label: '$(cloud-upload) Depuis CurseForge',
-        description: 'profil CurseForge → GitHub',
-        detail: 'Ton profil fait foi : il est exporté, commité et poussé sur GitHub, puis les modifs des autres sont récupérées.',
-        args: ['-From', 'curseforge'], title: 'Synchronisation depuis CurseForge…',
-      },
-      {
-        label: '$(arrow-both) Les deux',
-        description: 'mp sync',
-        detail: 'Envoie tes modifs (repo ou profil) puis récupère celles des autres.',
-        args: [], title: 'Synchronisation avec GitHub…',
-      },
-      {
-        label: '$(desktop-download) Profil seulement, sans Git',
-        description: 'mp sync -NoGit',
-        detail: 'Applique le repo local à ton profil, sans commit ni GitHub.',
-        args: ['-NoGit'], title: 'Application au profil CurseForge…',
-      },
-    ],
-    { title: 'Synchroniser', placeHolder: 'Qui fait foi ? GitHub ou ton profil CurseForge' }
-  );
-  if (pick) await runAndRefresh('sync', pick.args, pick.title);
+  if (syncing || busyTitle || adding || importingDriveMods || !index?.pack?.profile) return;
+  const pick = await vscode.window.showQuickPick([
+    { label: 'Local', detail: 'Applique le fichier mods.json local, ajoute les nouveaux JAR et publie la liste sur GitHub.', source: 'local' },
+    { label: 'GitHub', detail: 'Récupère la liste de la branche GitHub suivie et l’applique au profil.', source: 'github' },
+    { label: 'CurseForge', detail: 'Prend la liste du profil CurseForge et la publie sur GitHub.', source: 'curseforge' },
+  ], { title: 'Synchroniser', placeHolder: 'Choisis la liste de mods à prendre en compte' });
+  if (!pick || syncing || busyTitle || adding || importingDriveMods) return;
+  const instance = index.pack.profile;
+  let staging;
+  let report;
+  syncing = true;
+  try {
+    clearTimeout(addTimer);
+    const mp = path.join(repo, '.mp');
+    await fs.promises.mkdir(mp, { recursive: true });
+    staging = await fs.promises.mkdtemp(path.join(mp, 'sync-'));
+    const args = ['-Instance', instance, '-From', pick.source, '-Work', staging];
+    const code = await runMp('sync-plan', ['-Action', 'Plan', ...args], 'Préparation de la liste des mods…');
+    if (code) return;
+    const planFile = path.join(staging, 'plan.json');
+    const plan = JSON.parse(await fs.promises.readFile(planFile, 'utf8'));
+    let config;
+    try { config = await sharedMods.readConfig(repo); } catch (error) { out.appendLine(error.message); }
+    report = await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification, title: 'Téléchargements et envois Google Drive…',
+    }, () => syncDrive.transferPlan(plan, staging, config, secrets, (line) => { out.appendLine(line); pushLogs(line); }));
+    if (!samePath(index?.pack?.profile, instance)) throw new Error('Le profil actif a changé pendant la synchronisation.');
+    await fs.promises.writeFile(planFile, JSON.stringify(plan), 'utf8');
+    const applied = await runAndRefresh('sync-plan', ['-Action', 'Apply', ...args], 'Application de la liste au profil…');
+    if (applied) return;
+    if (pick.source !== 'github') {
+      try { await publishModList(); } catch (error) {
+        vscode.window.showWarningMessage('Profil mis à jour. Publication GitHub non terminée : ' + (error.stderr?.trim() || error.message));
+      }
+    }
+    const summary = report.downloaded + ' téléchargé(s), ' + report.uploaded + ' envoyé(s) sur Drive, ' + (plan.reasons?.length || 0) + ' introuvable(s).';
+    if (report.pending) vscode.window.showWarningMessage(summary + ' ' + report.pending + ' envoi(s) en attente : vérifie les droits dans Google Drive.');
+    else vscode.window.showInformationMessage(summary);
+  } catch (error) {
+    vscode.window.showErrorMessage('Synchronisation : ' + error.message);
+  } finally {
+    syncing = false;
+    if (staging) await fs.promises.rm(staging, { recursive: true, force: true }).catch((error) => out.appendLine(error.message));
+  }
 }
 
 async function assetForMod(node) {
@@ -586,26 +593,29 @@ async function setSideForMod(node, explicitSide) {
   await runAndRefresh('side', ['-Mod', String(m.projectID), '-Side', targetSide], `Côté de ${m.name}…`);
 }
 
-function openDashboard(selectProjectId) {
+function openDashboard(selectProjectId, tab) {
   if (selectProjectId) {
     selectedModId = selectProjectId;
     selectedModIds = [selectProjectId];
+    syncSidebar();
   }
 
   if (dashboardPanel) {
     dashboardPanel.reveal(vscode.ViewColumn.One);
     if (selectProjectId) dashboardPanel.webview.postMessage({ type: 'selectMod', projectID: selectProjectId });
+    else if (tab) dashboardPanel.webview.postMessage({ type: 'openTab', tab });
     return;
   }
 
   dashboardPanel = vscode.window.createWebviewPanel(
     'modpack.dashboard',
-    index ? `CurseForge Mod Manager — ${index.pack.name}` : 'CurseForge Mod Manager',
+    index ? `${selectedPackName()} · CurseForge Mod Manager` : 'CurseForge Mod Manager',
     vscode.ViewColumn.One,
-    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.file(path.join(repo, '.mp', 'icons'))] }
+    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.file(path.join(repo, '.mp', 'icons')), mediaUri] }
   );
 
-  dashboardPanel.webview.html = renderDashboardHtml(buildDashboardPayload(), dashboardPanel.webview.cspSource);
+  const panel = dashboardPanel;
+  dashboardPanel.webview.html = renderDashboardHtml({ ...buildDashboardPayload(), initialTab: tab }, dashboardPanel.webview.cspSource);
   dashboardPanel.onDidDispose(() => { dashboardPanel = null; });
   dashboardPanel.webview.onDidReceiveMessage(async (msg) => {
     if (!msg || typeof msg !== 'object') return;
@@ -613,11 +623,20 @@ function openDashboard(selectProjectId) {
       syncDashboard();
       return;
     }
+    if (msg.type === 'drive') {
+      await handleDriveAction(panel, msg);
+      return;
+    }
+    if (msg.type === 'openConfigFile') {
+      await openPickedFile(panel.webview, msg);
+      return;
+    }
     if (msg.type === 'selected') {
       selectedModId = Number(msg.projectID) || null;
       selectedModIds = Array.isArray(msg.projectIDs)
         ? [...new Set(msg.projectIDs.map(Number).filter(Number.isFinite))]
         : (selectedModId == null ? [] : [selectedModId]);
+      syncSidebar();
       return;
     }
     if (msg.type === 'clearLogs') {
@@ -639,7 +658,7 @@ function openDashboard(selectProjectId) {
         refresh: 'modpack.refresh',
         showOutput: 'modpack.showOutput',
         openProfile: 'modpack.openProfile',
-        sharedMods: 'modpack.sharedMods',
+        addLocal: 'modpack.addLocal',
       };
       if (map[msg.name]) vscode.commands.executeCommand(map[msg.name]);
       return;
@@ -649,6 +668,10 @@ function openDashboard(selectProjectId) {
       const requestedMods = index ? requestedIds.map((id) => index.mods.find((x) => x.projectID === id)).filter(Boolean) : [];
       const m = index && index.mods.find((x) => x.projectID === Number(msg.projectID));
       if (!m) return;
+      if (msg.action === 'config' || msg.action === 'configFolder') {
+        await openModConfig(m, panel.webview, msg.action === 'configFolder');
+        return;
+      }
       const map = {
         focus: 'modpack.focus',
         devBuild: 'modpack.devBuild',
@@ -758,38 +781,12 @@ function openDashboard(selectProjectId) {
 }
 
 function refreshModsView() {
-  updateViewChrome();
-  const modsProvider = providers.find((p) => p.id === 'modpack.mods');
-  if (modsProvider) modsProvider.changed.fire();
-}
-
-async function testSharedMods(config) {
-  const link = sharedMods.parseDriveFolderLink(config.url || '');
-  if (!link) return vscode.window.showWarningMessage('Le lien enregistré ne pointe pas vers un dossier Google Drive.');
-  const [driveStatus, localOK] = await vscode.window.withProgress({
-    location: vscode.ProgressLocation.Notification,
-    title: 'Vérification du dossier partagé…',
-  }, () => Promise.all([sharedMods.checkDrivePage(link), sharedMods.checkLocalFolder(config.localPath)]));
-  const driveMessage = {
-    reachable: 'La page Google Drive répond.',
-    restricted: 'Google Drive répond. La connexion à un compte ou une autorisation est requise pour le lien.',
-    missing: 'Google Drive signale un lien introuvable. Vérifie le lien ou les droits de partage.',
-    unavailable: 'Impossible de vérifier le lien Google Drive. Vérifie la connexion Internet.',
-  }[driveStatus];
-  const localMessage = localOK
-    ? 'Le dossier local est lisible par le plugin.'
-    : config.localPath
-      ? 'Le dossier local est inaccessible. Vérifie le chemin et ouvre Google Drive pour ordinateur.'
-      : 'Le lien seul permet de lire les mods d’un dossier public. Pour un dossier privé, sélectionne son chemin dans Google Drive pour ordinateur.';
-  const message = `${localMessage} ${driveMessage}`;
-  if (localOK && (driveStatus === 'reachable' || driveStatus === 'restricted')) {
-    return vscode.window.showInformationMessage(message);
-  }
-  return vscode.window.showWarningMessage(message);
+  vscode.commands.executeCommand('setContext', 'modpack.modsFiltered', Boolean(modsFilter.query) || modsFilter.filter !== 'all');
+  syncSidebar();
 }
 
 async function offerDriveMods(instance, { manual = false } = {}) {
-  if (!instance || busyTitle || importingDriveMods) return;
+  if (!instance || busyTitle || importingDriveMods || syncing) return;
   importingDriveMods = true;
   let staging;
   try {
@@ -799,10 +796,22 @@ async function offerDriveMods(instance, { manual = false } = {}) {
       if (manual) vscode.window.showWarningMessage('Mets à jour les scripts mp du dépôt pour ajouter les mods Google Drive.');
       return;
     }
-    const files = await vscode.window.withProgress({
+    const connection = await vscode.window.withProgress({
       location: vscode.ProgressLocation.Notification,
       title: 'Recherche des mods Google Drive absents du profil…',
-    }, () => sharedMods.listSharedJars(config, path.join(instance, 'mods')));
+    }, () => syncDrive.openFolder(config, secrets));
+    const names = await fs.promises.readdir(path.join(instance, 'mods')).catch((e) => {
+      if (e.code === 'ENOENT') return [];
+      throw e;
+    });
+    const existing = new Set(names.map((name) => name.replace(/\.disabled$/i, '').toLowerCase()));
+    const unique = new Set();
+    const files = connection.files.filter((file) => {
+      const key = file.name.toLowerCase();
+      if (!sharedMods.isJarName(file.name) || existing.has(key) || unique.has(key)) return false;
+      unique.add(key);
+      return true;
+    });
     if (!files.length) {
       if (manual) vscode.window.showInformationMessage('Aucun fichier .jar manquant dans le dossier Google Drive.');
       return;
@@ -824,7 +833,7 @@ async function offerDriveMods(instance, { manual = false } = {}) {
     }, async (progress) => {
       for (const { file } of selected) {
         progress.report({ message: file.name });
-        try { await sharedMods.stageJar(file, staging); staged++; }
+        try { await syncDrive.downloadJar(file, staging, connection.token); staged++; }
         catch (error) {
           await fs.promises.rm(path.join(staging, file.name), { force: true });
           errors.push(`${file.name} : ${error.message}`);
@@ -856,75 +865,206 @@ async function importProfile(instance, noGit, title) {
   return code;
 }
 
-async function configureSharedMods() {
+async function handleDriveAction(panel, msg) {
+  const reply = (data = {}) => panel.webview.postMessage({ type: 'driveState', ...data });
+  const result = (text, tone = 'ok') => reply({ feedback: { text, tone } });
   try {
-    let config;
-    try { config = await sharedMods.readConfig(repo); } catch (error) {
-      vscode.window.showWarningMessage(error.message);
+    if (msg.action === 'save') {
+      const url = sharedMods.parseDriveFolderLink(String(msg.url || ''));
+      if (!url) return result('Colle un lien HTTPS vers un dossier Google Drive.', 'error');
+      const config = { url: url.href };
+      await sharedMods.writeConfig(repo, config);
+      return reply({ config, feedback: { text: 'Dossier partagé enregistré.', tone: 'ok' } });
     }
-    if (config) {
-      const action = await vscode.window.showQuickPick([
-        { label: '$(cloud-download) Ajouter des mods depuis Google Drive', description: 'Vérifier les JAR manquants dans le profil CurseForge', id: 'add' },
-        { label: '$(plug) Vérifier la connexion', id: 'check' },
-        { label: '$(link-external) Ouvrir dans Google Drive', id: 'open' },
-        { label: '$(edit) Modifier le dossier partagé', id: 'edit' },
-        { label: '$(close) Retirer le dossier partagé', id: 'remove' },
-      ], { title: 'Dossier de synchronisation', placeHolder: config.localPath || 'Lien Google Drive configuré' });
-      if (!action) return;
-      if (action.id === 'add') return await offerDriveMods(index?.pack?.profile, { manual: true });
-      if (action.id === 'check') return await testSharedMods(config);
-      if (action.id === 'open') {
-        const link = sharedMods.parseDriveFolderLink(config.url || '');
-        if (link) await vscode.env.openExternal(vscode.Uri.parse(link.href));
-        return;
+    const config = await sharedMods.readConfig(repo);
+    if (msg.action === 'load') return reply({ config, connected: !!(await secrets.get(driveAuth.SESSION_KEY)) });
+    if (msg.action === 'connect') {
+      let raw = await secrets.get(driveAuth.CLIENT_KEY);
+      if (!raw) {
+        const pick = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { JSON: ['json'] },
+          title: 'Sélectionne le JSON du client OAuth Google (Application de bureau)' });
+        if (!pick?.length) return reply();
+        raw = JSON.stringify(driveAuth.readClient(await fs.promises.readFile(pick[0].fsPath, 'utf8')));
       }
-      if (action.id === 'remove') {
-        await sharedMods.writeConfig(repo, null);
-        vscode.window.showInformationMessage('Dossier partagé retiré de ce modpack.');
-        return;
+      await driveAuth.connect(secrets, JSON.parse(raw), (url) => vscode.env.openExternal(vscode.Uri.parse(url)));
+      return reply({ connected: true, feedback: { text: 'Compte Google connecté. Vérifie les droits sur le lien enregistré.', tone: 'ok' } });
+    }
+    if (msg.action === 'disconnect') {
+      await secrets.delete(driveAuth.SESSION_KEY);
+      await secrets.delete(driveAuth.CLIENT_KEY);
+      return reply({ connected: false, feedback: { text: 'Compte Google déconnecté de ce plugin.', tone: 'ok' } });
+    }
+    if (!config) return result('Enregistre d’abord un dossier Google Drive.', 'warn');
+    if (msg.action === 'open') {
+      const link = sharedMods.parseDriveFolderLink(config.url || '');
+      if (!link || !(await vscode.env.openExternal(vscode.Uri.parse(link.href)))) {
+        return result('Impossible d’ouvrir le dossier Google Drive.', 'error');
       }
+    } else if (msg.action === 'remove') {
+      const choice = await vscode.window.showWarningMessage('Retirer le lien Google Drive de ce modpack ?', { modal: true }, 'Retirer le lien');
+      if (choice !== 'Retirer le lien') return reply();
+      await sharedMods.writeConfig(repo, null);
+      return reply({ config: null, feedback: { text: 'Lien retiré du modpack.', tone: 'ok' } });
+    } else if (msg.action === 'check') {
+      const connection = await syncDrive.openFolder(config, secrets);
+      const write = connection.write ? 'Ajout autorisé.' : connection.token ? 'Ajout refusé pour ce compte.' : 'Ajout non vérifiable sans connecter un compte Google.';
+      const blocked = connection.files.filter((file) => file.capabilities?.canDownload === false).length;
+      const read = blocked ? ' Téléchargement interdit pour ' + blocked + ' JAR.' : '';
+      return result('Connexion et lecture OK · ' + connection.files.length + ' JAR. ' + write + read, connection.write && !blocked ? 'ok' : 'warn');
+    } else if (msg.action === 'add') {
+      await offerDriveMods(index?.pack?.profile, { manual: true });
+    } else if (msg.action === 'upload') {
+      const report = await uploadMissingLocalMods(config, panel.webview);
+      if (report) return result(report.text, report.tone);
     }
-
-    const input = await vscode.window.showInputBox({
-      title: 'Dossier de synchronisation Google Drive',
-      prompt: 'Colle le lien du dossier Google Drive utilisé pour partager le modpack.',
-      placeHolder: 'https://drive.google.com/drive/folders/…',
-      value: config?.url,
-      ignoreFocusOut: true,
-      validateInput: (value) => sharedMods.parseDriveFolderLink(value) ? undefined : 'Utilise un lien HTTPS vers un dossier Google Drive.',
-    });
-    if (input === undefined) return;
-    const link = sharedMods.parseDriveFolderLink(input);
-    if (!link) return;
-    const source = await vscode.window.showQuickPick([
-      { label: 'Choisir le dossier Google Drive sur ce PC', description: 'Sélectionner la destination partagée dans Google Drive pour ordinateur', id: 'local' },
-      { label: 'Utiliser seulement le lien Google Drive', description: 'Lire les mods d’un dossier accessible à tous les détenteurs du lien', id: 'link' },
-    ], { title: 'Associer le dossier sur ce PC' });
-    if (!source) return;
-    let localPath = null;
-    if (source.id === 'local') {
-      const selection = await vscode.window.showOpenDialog({
-        title: 'Sélectionne le même dossier dans Google Drive pour ordinateur',
-        openLabel: 'Utiliser ce dossier',
-        canSelectFiles: false,
-        canSelectFolders: true,
-        canSelectMany: false,
-        defaultUri: config?.localPath ? vscode.Uri.file(config.localPath) : undefined,
-      });
-      if (!selection?.length) return;
-      localPath = selection[0].fsPath;
-    }
-    config = { url: link.href, localPath };
-    await sharedMods.writeConfig(repo, config);
-    await testSharedMods(config);
+    return reply();
   } catch (error) {
-    vscode.window.showErrorMessage(`Dossier de synchronisation : ${error.message}`);
+    return result(error.message, 'error');
   }
 }
 
+async function uploadMissingLocalMods(config, webview) {
+  const instance = index?.pack?.profile;
+  if (!instance || syncing || importingDriveMods || busyTitle || adding) return { text: 'Attends la fin de la commande en cours.', tone: 'warn' };
+  let staging;
+  syncing = true;
+  const showProgress = (progress) => webview.postMessage({ type: 'uploadProgress', progress });
+  try {
+    showProgress({ label: 'Lecture du dossier Google Drive…' });
+    const connection = await syncDrive.openFolder(config, secrets);
+    if (!connection.write) throw new Error('Connecte un compte Google avec le droit d’ajouter des fichiers.');
+    const mp = path.join(repo, '.mp');
+    await fs.promises.mkdir(mp, { recursive: true });
+    staging = await fs.promises.mkdtemp(path.join(mp, 'upload-'));
+    const args = ['-Instance', instance, '-Work', staging];
+    showProgress({ label: 'Recherche des JAR locaux…' });
+    const code = await runMp('sync-plan', ['-Action', 'Upload', ...args], 'Inventaire des mods locaux…');
+    if (code) throw new Error('Impossible de préparer la liste des JAR à envoyer. Consulte la sortie VS Code.');
+    const planFile = path.join(staging, 'plan.json');
+    const plan = JSON.parse(await fs.promises.readFile(planFile, 'utf8'));
+    const candidates = plan.uploads || [];
+    if (!candidates.length) return { text: 'Ce profil ne contient aucun JAR local hors CurseForge à envoyer.', tone: 'ok' };
+    const missing = candidates.filter((file) => !syncDrive.findSharedJar(connection.files, file));
+    if (!missing.length) return { text: 'Toutes les versions locales hors CurseForge sont déjà sur Drive.', tone: 'ok' };
+    showProgress(null);
+    const chosen = await vscode.window.showQuickPick(missing.map((file) => ({ label: file.fileName, picked: true, file })), {
+      canPickMany: true,
+      title: 'Envoyer les mods locaux vers Google Drive',
+      placeHolder: 'Coche les JAR hors CurseForge à partager dans ' + (connection.folder.name || 'le dossier Drive'),
+    });
+    if (!chosen?.length) return;
+    plan.uploads = chosen.map((item) => item.file);
+    let lastPercent = -1;
+    let lastName;
+    const report = await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification, title: 'Envoi des mods locaux vers Google Drive',
+    }, (progress) => syncDrive.uploadLocalJars(plan, staging, connection, (line) => {
+      out.appendLine(line);
+      pushLogs(line);
+    }, ({ loaded, total, name }) => {
+      const percent = total ? Math.min(99, Math.floor(100 * loaded / total)) : 0;
+      if (percent === lastPercent && name === lastName) return;
+      progress.report({ increment: percent - Math.max(0, lastPercent), message: name });
+      showProgress({ label: name, percent });
+      lastName = name;
+      lastPercent = percent;
+    }));
+    if (report.uploaded || report.present) {
+      showProgress({ label: 'Mise à jour de la liste des mods…', percent: 99 });
+      await fs.promises.writeFile(planFile, JSON.stringify(plan), 'utf8');
+      const saved = await runAndRefresh('sync-plan', ['-Action', 'RecordUploads', ...args], 'Enregistrement des mods partagés…');
+      if (saved) return { text: report.uploaded + ' JAR envoyé(s). Les références Drive restent à enregistrer dans la liste locale.', tone: 'warn' };
+    }
+    if (!report.failed) showProgress({ label: 'Envoi terminé', percent: 100 });
+    return { text: report.uploaded + ' JAR envoyé(s).' + (report.failed ? ' ' + report.failed + ' échec(s). Détails dans Sortie VS Code.' : ''),
+      tone: report.failed ? 'warn' : 'ok' };
+  } finally {
+    showProgress(null);
+    syncing = false;
+    if (staging) await fs.promises.rm(staging, { recursive: true, force: true }).catch((error) => out.appendLine(error.message));
+  }
+}
+
+async function addLocalMod() {
+  const instance = index?.pack?.profile;
+  if (!instance || syncing || importingDriveMods || adding || busyTitle) return;
+  const selected = await vscode.window.showOpenDialog({ canSelectMany: true, filters: { 'Mods Java': ['jar'] },
+    openLabel: 'Ajouter au profil', title: 'Choisis les JAR à ajouter au profil CurseForge' });
+  if (!selected?.length || syncing || busyTitle || !samePath(index?.pack?.profile, instance)) return;
+  const staging = await fs.promises.mkdtemp(path.join(repo, '.mp', 'local-jars-'));
+  importingDriveMods = true;
+  try {
+    for (const uri of selected) await sharedMods.stageJar({ name: path.basename(uri.fsPath), source: uri.fsPath }, staging);
+    await runAndRefresh('drive-mods', ['-Instance', instance, '-Source', staging, '-Local'], 'Ajout des mods locaux…');
+  } catch (error) {
+    vscode.window.showErrorMessage('Ajout local : ' + error.message);
+  } finally {
+    importingDriveMods = false;
+    await fs.promises.rm(staging, { recursive: true, force: true });
+  }
+}
+
+async function selectSidebarProfile(dir) {
+  if (syncing || busyTitle || importingDriveMods || adding || samePath(dir, index?.pack?.profile)) return;
+  if (!index?.profiles?.some((profile) => samePath(profile.dir, dir))) return;
+  const code = await runAndRefresh('sync-plan', ['-Action', 'Select', '-From', 'curseforge', '-Instance', dir], 'Changement de profil CurseForge…');
+  if (!code && samePath(index?.pack?.profile, dir)) await offerDriveMods(dir);
+}
+
+async function getModFileStatuses(files) {
+  const paths = [...new Set(files.map((file) => 'overrides/' + file.rel))];
+  const [tracked, worktree] = await Promise.all([
+    gitAsync(['--literal-pathspecs', 'ls-files', '-z', '--', ...paths]),
+    gitAsync(['--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...paths]),
+  ]);
+  const indexed = new Set(tracked.split('\0'));
+  const status = new Map(worktree.split('\0').filter(Boolean).map((line) => [line.slice(3), line.slice(0, 2)]));
+  return Promise.all(files.map(async (file) => {
+    const name = 'overrides/' + file.rel;
+    const flag = status.get(name);
+    if (flag === '??') return 'U';
+    if (flag && /^(DD|AU|UD|UA|DU|AA|UU)$/.test(flag)) return 'C';
+    if (flag?.includes('D')) return 'D';
+    if (flag?.includes('A')) return 'A';
+    if (flag?.includes('M')) return 'M';
+    if (!indexed.has(name)) return 'U';
+    const reference = path.join(repo, name);
+    if (samePath(reference, file.path)) return '';
+    try {
+      const [local, checked] = await Promise.all([fs.promises.readFile(file.path), fs.promises.readFile(reference)]);
+      return local.equals(checked) ? '' : 'M';
+    } catch { return ''; }
+  }));
+}
+
+async function openModConfig(mod, webview, folder = false) {
+  const entries = new Map();
+  for (const file of [...(folder ? mod?.files || [] : []), ...(mod?.configFiles || [])]) {
+    if (file.rel && file.path && fs.existsSync(file.path)) entries.set(file.rel, file);
+  }
+  const files = [...entries.values()].sort((a, b) => a.rel.localeCompare(b.rel, 'fr'));
+  if (!files.length) return;
+  if (files.length === 1 && !folder) {
+    return vscode.commands.executeCommand('vscode.open', vscode.Uri.file(files[0].path));
+  }
+  const statuses = await getModFileStatuses(files).catch(() => []);
+  const token = require('crypto').randomUUID();
+  filePickers.set(webview, { token, files });
+  return webview.postMessage({ type: 'filePicker', token, name: mod.name, files: files.map((file, key) => ({ key, rel: file.rel, status: statuses[key] })) });
+}
+
+async function openPickedFile(webview, msg) {
+  const picker = filePickers.get(webview);
+  if (!picker || picker.token !== msg.token || !Number.isInteger(msg.key)) return;
+  const file = picker.files[msg.key];
+  filePickers.delete(webview);
+  if (file && fs.existsSync(file.path)) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file.path));
+}
+
 const commands = {
-  'modpack.sharedMods': configureSharedMods,
+  'modpack.sharedMods': () => openDashboard(undefined, 'drive'),
   'modpack.dashboard': () => openDashboard(),
+  'modpack.addLocal': addLocalMod,
   'modpack.inspectMod': async (node) => {
     const m = await pickMod(node);
     if (m) openDashboard(m.projectID);
@@ -952,12 +1092,14 @@ const commands = {
       );
       mods = (picked || []).map((p) => p.mod);
     }
+    mods = mods.filter((mod) => mod.enabled && mod.folder === 'mods' && !mod.missing);
     if (!mods.length) return;
     const ids = [...new Set(mods.map((m) => m.projectID))];
     await runMp('launch', ['-Mod', ids.join(',')], `Lancement de Minecraft avec ${mods.length === 1 ? mods[0].name : `${ids.length} mods`}…`);
   },
   'modpack.pack': async () => {
-    if (!(await runMp('pack', [], 'Fabrication du zip…'))) {
+    const instance = index?.pack?.profile;
+    if (!(await runMp('pack', instance ? ['-Instance', instance] : [], 'Création du ZIP CurseForge avec les mods locaux…'))) {
       vscode.window.showInformationMessage('Zip prêt dans dist/.', 'Ouvrir le dossier')
         .then((c) => c && vscode.env.openExternal(vscode.Uri.file(path.join(repo, 'dist'))));
     }
@@ -1162,43 +1304,47 @@ function activate(context) {
   vscode.commands.executeCommand('setContext', 'modpack.found', !!found);
   if (!found) return;
   ({ repo, folder } = found);
+  secrets = context.secrets;
   out = vscode.window.createOutputChannel('CurseForge Mod Manager');
 
   statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 20);
   statusBar.show();
 
-  const views = {
-    'modpack.pack': (idx, cur) => model.packNodes(idx, cur),
-    'modpack.modified': (idx, cur) => model.modifiedNodes(idx, cur),
-    'modpack.mods': (idx) => model.modsNodes(idx, modsFilter),
-    'modpack.sides': (idx) => model.sidesNodes(idx),
-  };
-
-  for (const [id, build] of Object.entries(views)) {
-    const p = new Tree(build);
-    p.id = id;
-    providers.push(p);
-    const tv = vscode.window.createTreeView(id, {
-      treeDataProvider: p,
-      canSelectMany: id !== 'modpack.pack',
-      showCollapseAll: id === 'modpack.modified' || id === 'modpack.sides' || id === 'modpack.mods',
-    });
-    if (id !== 'modpack.pack') {
-      tv.onDidChangeSelection((e) => {
-        const selection = (e.selection || []).map(unwrapMod).filter(Boolean);
-        const node = selection[0] ? { mod: selection[0] } : null;
-        if (node && node.mod) {
-          selectedModId = node.mod.projectID;
-          selectedModIds = [...new Set(selection.map((m) => m.projectID))];
-          if (dashboardPanel) {
-            dashboardPanel.webview.postMessage({ type: 'selectMods', projectID: node.mod.projectID, projectIDs: selectedModIds });
+  mediaUri = vscode.Uri.joinPath(context.extensionUri, 'media');
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider('modpack.sidebar', {
+    resolveWebviewView(view) {
+      sidebarView = view;
+      view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.file(path.join(repo, '.mp', 'icons'))] };
+      view.webview.onDidReceiveMessage(async (msg) => {
+        if (msg?.type === 'ready') syncSidebar();
+        else if (msg?.type === 'dashboard') openDashboard();
+        else if (msg?.type === 'addLocal') await addLocalMod();
+        else if (msg?.type === 'profile' && typeof msg.dir === 'string') await selectSidebarProfile(msg.dir);
+        else if (msg?.type === 'openConfigFile') await openPickedFile(view.webview, msg);
+        else if (msg?.type === 'filter' && ['all', 'modified', 'patched', 'dev', 'disabled', 'missing', 'client', 'server', 'both', 'manual'].includes(msg.filter)) {
+          modsFilter.filter = msg.filter;
+          refreshModsView();
+        } else {
+          const mod = index?.mods.find((item) => item.projectID === msg?.id);
+          if (!mod) return;
+          if (msg.type === 'inspect') openDashboard(mod.projectID, 'mods');
+          else if (msg.type === 'config' || msg.type === 'configFolder') await openModConfig(mod, view.webview, msg.type === 'configFolder');
+          else if (msg.type === 'select') {
+            const allowed = new Set(model.filterMods(index.mods, modsFilter).map((item) => item.projectID));
+            const ids = Array.isArray(msg.ids) ? msg.ids.filter((id) => allowed.has(id)) : [mod.projectID];
+            const selection = applyModSelection(ids, selectedModIds, sidebarAnchor, mod.projectID, { shiftKey: !!msg.range, toggleKey: !!msg.toggle });
+            selectedModId = selection.primaryId;
+            selectedModIds = selection.selectedIds;
+            sidebarAnchor = selection.anchorId;
+            syncSidebar();
+            dashboardPanel?.webview.postMessage({ type: 'selectMods', projectID: selectedModId, projectIDs: selectedModIds });
           }
         }
       });
-    }
-    viewsMap[id] = tv;
-    context.subscriptions.push(tv);
-  }
+      view.onDidDispose(() => { if (sidebarView === view) sidebarView = null; });
+      view.webview.html = renderSidebarHtml(view.webview.cspSource);
+    },
+  }));
 
   for (const [id, fn] of Object.entries(commands)) {
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));

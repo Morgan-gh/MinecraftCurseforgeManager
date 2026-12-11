@@ -111,6 +111,7 @@ function filterMods(mods, { query = '', filter = 'all', folder = 'all', sort = '
     if (filter === 'dev' && !m.devDir) return false;
     if (filter === 'disabled' && m.enabled) return false;
     if (filter === 'enabled' && !m.enabled) return false;
+    if (filter === 'missing' && !m.missing) return false;
     if (filter === 'client' && m.side !== 'client') return false;
     if (filter === 'server' && m.side !== 'server') return false;
     if (filter === 'both' && m.side !== 'both') return false;

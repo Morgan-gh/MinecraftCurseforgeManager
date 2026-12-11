@@ -3,7 +3,7 @@
   "displayName": "CurseForge Mod Manager",
   "icon": "media/icon.png",
   "description": "Gérez, inspectez et testez vos modpacks CurseForge directement dans VS Code.",
-  "version": "0.8.1",
+  "version": "0.11.0",
   "publisher": "arcane-sorcerer",
   "license": "UNLICENSED",
   "pricing": "Free",
@@ -24,14 +24,18 @@
   "files": [
     "extension.js",
     "dashboard.js",
+    "sidebar.js",
+    "file-picker.js",
     "history.js",
     "model.js",
     "shared-mods.js",
+    "sync-drive.js",
+    "drive-auth.js",
     "media/**/*",
     "README.md",
     "CHANGELOG.md"
   ],
-  "engines": { "vscode": "^1.80.0" },
+  "engines": { "vscode": "^1.86.0" },
   "extensionKind": ["workspace"],
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
@@ -41,18 +45,16 @@
     },
     "views": {
       "modpack": [
-        { "id": "modpack.pack", "name": "Modpack", "when": "modpack.found" },
-        { "id": "modpack.modified", "name": "Mods modifiés", "when": "modpack.found" },
-        { "id": "modpack.mods", "name": "Tous les mods", "when": "modpack.found", "visibility": "collapsed" },
-        { "id": "modpack.sides", "name": "Client / serveur", "when": "modpack.found", "visibility": "collapsed" }
+        { "type": "webview", "id": "modpack.sidebar", "name": "Mods", "when": "modpack.found" }
       ]
     },
     "commands": [
-      { "command": "modpack.sharedMods", "title": "Dossier de synchronisation", "category": "CurseForge Mod Manager", "icon": "$(cloud)" },
+      { "command": "modpack.sharedMods", "title": "Ouvrir la synchronisation Google Drive", "category": "CurseForge Mod Manager", "icon": "$(cloud)" },
       { "command": "modpack.dashboard", "title": "Ouvrir le tableau de bord", "category": "CurseForge Mod Manager", "icon": "$(dashboard)" },
+      { "command": "modpack.addLocal", "title": "Ajouter un mod local", "category": "CurseForge Mod Manager", "icon": "$(add)" },
       { "command": "modpack.inspectMod", "title": "Voir la fiche du mod", "category": "CurseForge Mod Manager", "icon": "$(open-preview)" },
       { "command": "modpack.refresh", "title": "Relire le modpack (mp index)", "category": "CurseForge Mod Manager", "icon": "$(refresh)" },
-      { "command": "modpack.sync", "title": "Synchroniser avec GitHub (mp sync)", "category": "CurseForge Mod Manager", "icon": "$(sync)" },
+      { "command": "modpack.sync", "title": "Synchroniser", "category": "CurseForge Mod Manager", "icon": "$(sync)" },
       { "command": "modpack.syncNoGit", "title": "Appliquer au profil sans Git (mp sync -NoGit)", "category": "CurseForge Mod Manager", "icon": "$(desktop-download)" },
       { "command": "modpack.export", "title": "Exporter depuis CurseForge (mp export)", "category": "CurseForge Mod Manager", "icon": "$(cloud-upload)" },
       { "command": "modpack.import", "title": "Importer un modpack de CurseForge (mp import)", "category": "CurseForge Mod Manager", "icon": "$(cloud-download)" },
@@ -82,57 +84,9 @@
       { "command": "modpack.openRepo", "title": "Ouvrir le dossier du repo", "category": "CurseForge Mod Manager", "icon": "$(folder-opened)" }
     ],
     "menus": {
-      "view/title": [
-        { "command": "modpack.sharedMods", "when": "view == modpack.pack", "group": "3_sync@1" },
-        { "command": "modpack.dashboard", "when": "view == modpack.pack", "group": "navigation@1" },
-        { "command": "modpack.sync", "when": "view == modpack.pack", "group": "navigation@2" },
-        { "command": "modpack.launch", "when": "view == modpack.pack", "group": "navigation@1" },
-        { "command": "modpack.test", "when": "view == modpack.pack", "group": "navigation@3" },
-        { "command": "modpack.launchMods", "when": "view == modpack.pack", "group": "3_launch@1" },
-        { "command": "modpack.refresh", "when": "view == modpack.pack", "group": "navigation@4" },
-        { "command": "modpack.syncNoGit", "when": "view == modpack.pack", "group": "1_sync@1" },
-        { "command": "modpack.export", "when": "view == modpack.pack", "group": "1_sync@2" },
-        { "command": "modpack.import", "when": "view == modpack.pack", "group": "2_pack@1" },
-        { "command": "modpack.setBase", "when": "view == modpack.pack", "group": "2_pack@1" },
-        { "command": "modpack.pack", "when": "view == modpack.pack", "group": "2_pack@2" },
-        { "command": "modpack.reapplyAll", "when": "view == modpack.pack", "group": "2_pack@3" },
-        { "command": "modpack.showOutput", "when": "view == modpack.pack", "group": "3_logs@1" },
-
-        { "command": "modpack.findMod", "when": "view == modpack.modified || view == modpack.sides", "group": "navigation@1" },
-        { "command": "modpack.refresh", "when": "view == modpack.modified || view == modpack.sides", "group": "navigation@2" },
-
-        { "command": "modpack.filterMods", "when": "view == modpack.mods", "group": "navigation@1" },
-        { "command": "modpack.clearFilter", "when": "view == modpack.mods && modpack.modsFiltered", "group": "navigation@2" },
-        { "command": "modpack.toggleGroupMods", "when": "view == modpack.mods", "group": "navigation@3" },
-        { "command": "modpack.findMod", "when": "view == modpack.mods", "group": "navigation@4" }
-      ],
-      "view/item/context": [
-        { "command": "modpack.setBase", "when": "viewItem == base", "group": "inline@1" },
-        { "command": "modpack.setBase", "when": "viewItem == base", "group": "1_base@1" },
-        { "command": "modpack.inspectMod", "when": "viewItem =~ /^mod/", "group": "inline@1" },
-        { "command": "modpack.devBuild", "when": "viewItem =~ /^mod:.*dev/", "group": "inline@2" },
-        { "command": "modpack.focus", "when": "viewItem =~ /^mod/", "group": "inline@3" },
-
-        { "command": "modpack.inspectMod", "when": "viewItem =~ /^mod/", "group": "1_inspect@1" },
-        { "command": "modpack.focus", "when": "viewItem =~ /^mod/", "group": "1_inspect@2" },
-        { "command": "modpack.devBuild", "when": "viewItem =~ /^mod:.*dev/", "group": "1_inspect@3" },
-        { "command": "modpack.openPatch", "when": "viewItem =~ /^mod:.*patch/", "group": "1_inspect@4" },
-
-        { "command": "modpack.asset", "when": "viewItem =~ /^mod/", "group": "2_files@1" },
-        { "command": "modpack.reapply", "when": "viewItem =~ /^mod/", "group": "2_files@2" },
-        { "command": "modpack.launchMods", "when": "viewItem =~ /^mod:/ || viewItem == mod", "group": "0_launch@1" },
-
-        { "command": "modpack.setSide", "when": "viewItem =~ /^mod/", "group": "3_meta@1" },
-        { "command": "modpack.openPage", "when": "viewItem =~ /^mod:.*page/", "group": "3_meta@2" },
-
-        { "command": "modpack.openFileDirect", "when": "viewItem =~ /^modFile/", "group": "inline@1" },
-        { "command": "modpack.openFile", "when": "viewItem == modFileDiff", "group": "1_open@1" },
-        { "command": "modpack.openFileDirect", "when": "viewItem =~ /^modFile/", "group": "1_open@2" },
-        { "command": "modpack.revealFile", "when": "viewItem =~ /^modFile/", "group": "2_fs@1" },
-        { "command": "modpack.deleteFile", "when": "viewItem =~ /^modFile/", "group": "3_danger@1" }
-      ],
       "commandPalette": [
         { "command": "modpack.sharedMods", "when": "modpack.found" },
+        { "command": "modpack.addLocal", "when": "modpack.found" },
         { "command": "modpack.openFile", "when": "false" },
         { "command": "modpack.openFileDirect", "when": "false" },
         { "command": "modpack.revealFile", "when": "false" },

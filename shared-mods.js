@@ -118,7 +118,7 @@ function readPublicFolderEntries(html) {
       download.searchParams.set('export', 'download');
       const resourceKey = url.searchParams.get('resourcekey');
       if (resourceKey) download.searchParams.set('resourcekey', resourceKey);
-      entries.push({ name, download });
+      entries.push({ name, id: file[1], download });
     }
   }
   if (!entries.length && /id="entry-[\w-]+"/.test(html) && !/class="flip-entry-title"/.test(html)) {
@@ -168,10 +168,10 @@ async function publicEntries(link) {
 }
 
 async function listSharedJars(config, modsDir) {
-  const localNames = await fs.readdir(modsDir).catch((error) => {
+  const localNames = modsDir ? await fs.readdir(modsDir).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
     return [];
-  });
+  }) : [];
   const installed = new Set(localNames.map((name) => name.replace(/\.disabled$/i, '').toLowerCase()));
   let files;
   if (await checkLocalFolder(config.localPath)) {
@@ -200,9 +200,9 @@ async function listSharedJars(config, modsDir) {
   return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function stageJar(file, directory) {
-  if (!isJarName(file.name)) throw new Error('Nom de mod invalide.');
-  const target = path.join(directory, file.name);
+async function stageJar(file, directory, targetName = file.name) {
+  if (!isJarName(file.name) || !isJarName(targetName)) throw new Error('Nom de mod invalide.');
+  const target = path.join(directory, targetName);
   if (file.source) {
     await fs.copyFile(file.source, target, require('fs').constants.COPYFILE_EXCL);
     return;
@@ -225,5 +225,5 @@ async function stageJar(file, directory) {
 
 module.exports = {
   parseDriveFolderLink, checkDrivePage, checkLocalFolder, readConfig, writeConfig,
-  readPublicFolderEntries, listSharedJars, stageJar,
+  readPublicFolderEntries, listSharedJars, stageJar, isJarName,
 };
