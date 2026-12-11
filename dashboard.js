@@ -749,7 +749,6 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
             <button id="test-selection" class="primary" data-mod-action="launchMods" \${busyAttr}>▶ Tester la sélection</button>
             <button class="ghost" data-cmd="sync" \${busyAttr}>Synchroniser</button>
             <button class="ghost" data-cmd="addLocal" \${busyAttr}>+ Ajouter un mod local</button>
-            <button class="ghost" data-cmd="clean" \${busyAttr}>Nettoyer les configs</button>
             <div class="menu-wrap">
               <button id="more-btn" class="ghost" type="button" aria-expanded="\${menuOpen}" aria-controls="more-menu">Plus ▾</button>
               <div id="more-menu" class="menu-popover \${menuOpen ? '' : 'hidden'}">
@@ -757,6 +756,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
                 <button class="menu-item" data-cmd="openProfile" title="\${esc(p.profile)}">Ouvrir le dossier de \${esc(profName)}</button>
                 <button class="menu-item" data-cmd="setBase" \${busyAttr}>Changer la référence</button>
                 <button class="menu-item" data-cmd="pack" \${busyAttr}>Créer le ZIP CurseForge</button>
+                <button class="menu-item" data-cmd="clean" \${busyAttr}>Nettoyer les configs</button>
                 <div class="menu-sep"></div>
                 <button class="menu-item" data-cmd="syncNoGit" \${busyAttr}>Appliquer au profil sans Git</button>
                 <button class="menu-item" data-cmd="export" \${busyAttr}>Exporter depuis CurseForge</button>

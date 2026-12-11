@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- Place le nettoyage des configurations dans le menu « Plus » du tableau de bord.
+
 ## 0.12.0
 
 - Corrige le rechargement de la liste des mods après synchronisation lorsqu’une configuration n’a pas de JAR associé.
