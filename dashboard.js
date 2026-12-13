@@ -560,7 +560,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
             <div class="drive-field">
               <label for="drive-url">Lien Google Drive</label>
               <input id="drive-url" class="search-input" type="url" required placeholder="https://drive.google.com/drive/folders/…" aria-describedby="drive-help" spellcheck="false">
-              <p id="drive-help">Le lien suffit si toute personne qui le détient peut lire le dossier.</p>
+              <p id="drive-help">Le lien suffit pour lire un dossier public. La connexion Google ouvre la page officielle où Google demande ton e-mail et ton mot de passe.</p>
             </div>
             <div class="drive-actions">
               <button id="drive-save" class="primary" type="submit">Enregistrer</button>
@@ -570,7 +570,7 @@ function renderDashboardHtml(initialPayload, imgSrc = "'none'") {
             <hr class="drive-rule">
             <div class="drive-field">
               <strong>Compte Google</strong>
-              <p id="drive-account">Connecte un compte pour les dossiers privés et les envois. L’accès en lecture au lien public reste possible.</p>
+              <p id="drive-account">Le plugin ne reçoit jamais ton mot de passe. Google gère l’e-mail, le mot de passe et l’autorisation Drive dans son navigateur.</p>
               <div class="drive-actions">
                 <button id="drive-connect" type="button" class="ghost" data-drive="connect">Connecter Google</button>
                 <button id="drive-disconnect" type="button" class="ghost" data-drive="disconnect" hidden>Déconnecter Google</button>

@@ -167,7 +167,7 @@ async function upload(folder, file, token, onProgress = () => {}) {
   const { size } = await fs.promises.stat(file.path);
   if (size > MAX_JAR_BYTES) throw new Error('Le JAR dépasse 256 Mo.');
   const url = new URL('https://www.googleapis.com/upload/drive/v3/files');
-  url.search = new URLSearchParams({ uploadType: 'resumable', supportsAllDrives: 'true', fields: 'id,name,sha1Checksum' });
+  url.search = new URLSearchParams({ uploadType: 'resumable', supportsAllDrives: 'true', fields: 'id,name,sha1Checksum,capabilities(canDelete)' });
   const type = 'application/java-archive';
   const started = await request(url, token, {
     method: 'POST', body: JSON.stringify({ name: file.fileName, parents: [folder.id], mimeType: type }),

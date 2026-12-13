@@ -36,7 +36,7 @@ public. Pour un dossier privé ou pour envoyer des JAR, activez Drive API dans v
 projet Google Cloud, créez un [client OAuth « Application de bureau »](https://developers.google.com/identity/protocols/oauth2/native-app),
 puis sélectionnez son JSON avec **Connecter Google**. Si le projet est en mode
 test, le compte doit figurer dans la liste des utilisateurs de test. L'extension
-utilise les droits de ce compte sur le lien enregistré. Le client et les jetons
+utilise les droits de ce compte sur le lien enregistré. Google demande l'e-mail et le mot de passe dans sa propre page. L'extension ne lit ni ne stocke le mot de passe. Le client et les jetons
 sont conservés dans le stockage sécurisé de VS Code.
 
 **Synchroniser** propose **Local** (le fichier `mods.json` local), **GitHub**

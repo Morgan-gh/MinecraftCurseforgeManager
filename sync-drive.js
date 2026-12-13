@@ -24,6 +24,40 @@ async function openFolder(config, secrets) {
   return { files, token, folder, write: folder.write };
 }
 
+async function testConnection(config, secrets) {
+  const connection = await openFolder(config, secrets);
+  const result = { read: true, files: connection.files.length, write: false, uploaded: false, cleaned: false };
+  if (!connection.token) {
+    result.reason = 'Connecte un compte Google pour tester l’envoi.';
+    return result;
+  }
+  if (!connection.write) {
+    result.reason = 'Le compte peut lire le dossier, mais Google Drive refuse l’ajout.';
+    return result;
+  }
+  const directory = await fs.promises.mkdtemp(path.join(require('os').tmpdir(), 'modpack-drive-test-'));
+  const filePath = path.join(directory, '.modpack-connection-test.jar');
+  const contents = Buffer.from('CurseForge Mod Manager connection test\n', 'utf8');
+  await fs.promises.writeFile(filePath, contents, { flag: 'wx' });
+  const sha1Value = crypto.createHash('sha1').update(contents).digest('hex');
+  try {
+    const uploaded = await auth.upload(connection.folder, {
+      fileName: path.basename(filePath), path: filePath, sha1: sha1Value,
+    }, connection.token);
+    result.write = true;
+    result.uploaded = true;
+    if (uploaded.capabilities?.canDelete === false) {
+      result.reason = 'Envoi réussi, mais Google Drive interdit la suppression automatique du fichier de test.';
+      return result;
+    }
+    await auth.deleteFile(uploaded, connection.token);
+    result.cleaned = true;
+  } finally {
+    await fs.promises.rm(directory, { recursive: true, force: true });
+  }
+  return result;
+}
+
 async function downloadJar(file, directory, token, targetName = file.name) {
   if (!shared.isJarName(targetName)) throw new Error('Nom de JAR invalide.');
   if (file.authenticated) {
@@ -205,4 +239,4 @@ async function transferPlan(plan, directory, config, secrets, log, resolveConfli
   return { downloaded, uploaded: sent.uploaded, pending: sent.failed, conflicts };
 }
 
-module.exports = { openFolder, downloadJar, transferPlan, uploadLocalJars, findSharedJar, findVersionConflicts, findDriveVersionConflicts };
+module.exports = { openFolder, testConnection, downloadJar, transferPlan, uploadLocalJars, findSharedJar, findVersionConflicts, findDriveVersionConflicts };

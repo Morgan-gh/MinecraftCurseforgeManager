@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- Teste réellement la lecture, l’upload et la suppression du fichier temporaire dans Google Drive.
+- Explique que l’e-mail et le mot de passe sont saisis uniquement sur la page officielle Google.
+
 ## 0.14.0
 
 - Ajoute correctement les mods et shaderpacks locaux dans `mods.json` avec l’indentation du fichier existant.

@@ -1003,7 +1003,17 @@ async function handleDriveAction(panel, msg) {
         raw = JSON.stringify(driveAuth.readClient(await fs.promises.readFile(pick[0].fsPath, 'utf8')));
       }
       await driveAuth.connect(secrets, JSON.parse(raw), (url) => vscode.env.openExternal(vscode.Uri.parse(url)));
-      return reply({ connected: true, feedback: { text: 'Compte Google connecté. Vérifie les droits sur le lien enregistré.', tone: 'ok' } });
+      let feedback = { text: 'Compte Google connecté. Enregistre un lien Drive pour tester les droits.', tone: 'ok' };
+      if (config) {
+        const test = await syncDrive.testConnection(config, secrets);
+        feedback = {
+          text: test.uploaded && test.cleaned
+            ? `Compte connecté · lecture OK · envoi et suppression de test OK · ${test.files} JAR trouvé(s).`
+            : `Compte connecté · ${test.reason || 'test du dossier incomplet'}`,
+          tone: test.uploaded && test.cleaned ? 'ok' : 'warn',
+        };
+      }
+      return reply({ connected: true, feedback });
     }
     if (msg.action === 'disconnect') {
       await secrets.delete(driveAuth.SESSION_KEY);
@@ -1022,11 +1032,10 @@ async function handleDriveAction(panel, msg) {
       await sharedMods.writeConfig(repo, null);
       return reply({ config: null, feedback: { text: 'Lien retiré du modpack.', tone: 'ok' } });
     } else if (msg.action === 'check') {
-      const connection = await syncDrive.openFolder(config, secrets);
-      const write = connection.write ? 'Ajout autorisé.' : connection.token ? 'Ajout refusé pour ce compte.' : 'Ajout non vérifiable sans connecter un compte Google.';
-      const blocked = connection.files.filter((file) => file.capabilities?.canDownload === false).length;
-      const read = blocked ? ' Téléchargement interdit pour ' + blocked + ' JAR.' : '';
-      return result('Connexion et lecture OK · ' + connection.files.length + ' JAR. ' + write + read, connection.write && !blocked ? 'ok' : 'warn');
+      const test = await syncDrive.testConnection(config, secrets);
+      return result(test.uploaded && test.cleaned
+        ? `Connexion, lecture et upload OK · ${test.files} JAR trouvé(s). Le fichier de test a été supprimé.`
+        : `Lecture OK · ${test.reason || 'upload non vérifié'}`, test.uploaded && test.cleaned ? 'ok' : 'warn');
     } else if (msg.action === 'add') {
       await offerDriveMods(index?.pack?.profile, { manual: true });
     } else if (msg.action === 'upload') {
